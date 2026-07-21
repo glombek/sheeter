@@ -128,6 +128,12 @@ public partial class EmailActionViewModel : ObservableObject
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(FromAddress))
+        {
+            Error = "Enter a From address.";
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(OutputDirectory))
         {
             Error = "Choose an output folder for the generated .eml files.";

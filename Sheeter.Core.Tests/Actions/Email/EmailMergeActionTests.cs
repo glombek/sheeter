@@ -91,6 +91,46 @@ public class EmailMergeActionTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_JoinedDottedFieldNames_RenderCorrectlyAndResolveRecipient()
+    {
+        // Merged join columns are qualified as "SourceName.ColumnName"; both the templates and
+        // the To-field must be able to reference them by that exact qualified name.
+        var action = new EmailMergeAction(new EmailActionConfig
+        {
+            SubjectTemplate = "Hi {{ Customers.Name }}",
+            BodyTemplate = "<p>Order confirmed for {{ Orders.Email }}</p>",
+            ToField = "Orders.Email",
+            FromAddress = "sender@example.com",
+            OutputDirectory = _outputDirectory,
+        });
+
+        var result = new MergeResult(
+            columns:
+            [
+                new ColumnInfo("Customers.Name", ColumnType.String),
+                new ColumnInfo("Orders.Email", ColumnType.String),
+            ],
+            rows:
+            [
+                new MergedRow(new Dictionary<string, object?>
+                {
+                    ["Customers.Name"] = "Alice",
+                    ["Orders.Email"] = "alice@example.com",
+                }),
+            ]);
+
+        var runResult = await action.RunAsync(result, ContextFor(_outputDirectory), CancellationToken.None);
+
+        Assert.Equal(1, runResult.SucceededCount);
+        Assert.False(runResult.HasFailures);
+
+        var message = MimeMessage.Load(Directory.GetFiles(_outputDirectory, "*.eml").Single());
+        Assert.Equal("Hi Alice", message.Subject);
+        Assert.Contains("Order confirmed for alice@example.com", message.HtmlBody);
+        Assert.Equal("alice@example.com", ((MailboxAddress)message.To[0]).Address);
+    }
+
+    [Fact]
     public async Task RunAsync_RowMissingToField_RecordsFailureWithoutAbortingBatch()
     {
         var action = new EmailMergeAction(new EmailActionConfig

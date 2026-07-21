@@ -18,6 +18,33 @@ public class ScribanTemplateRendererTests
     }
 
     [Fact]
+    public void Render_DottedKey_ExposesSourceAsNestedObject()
+    {
+        // Merged join columns are keyed as a single literal "SourceName.ColumnName" string; a
+        // template referencing that same qualified name should resolve it as nested member
+        // access rather than erroring on a nonexistent "SourceName" variable.
+        var result = _renderer.Render(
+            "Hi {{ Customers.Name }}, order for {{ Orders.Email }}",
+            new Dictionary<string, object?>
+            {
+                ["Customers.Name"] = "Alice",
+                ["Orders.Email"] = "alice@example.com",
+            });
+
+        Assert.Equal("Hi Alice, order for alice@example.com", result);
+    }
+
+    [Fact]
+    public void Render_UnqualifiedReferenceToDottedField_RendersEmpty()
+    {
+        var result = _renderer.Render(
+            "[{{ Name }}]",
+            new Dictionary<string, object?> { ["Customers.Name"] = "Alice" });
+
+        Assert.Equal("[]", result);
+    }
+
+    [Fact]
     public void Render_MissingVariable_RendersEmpty()
     {
         var result = _renderer.Render("Hello {{ name }}!", new Dictionary<string, object?>());

@@ -21,9 +21,10 @@ public sealed class ScribanTemplateRenderer : ITemplateRenderer
         }
 
         var scriptObject = new ScriptObject();
+        var groups = new Dictionary<string, ScriptObject>();
         foreach (var (key, value) in variables)
         {
-            scriptObject.SetValue(key, value, true);
+            SetVariable(scriptObject, groups, key, value);
         }
 
         var context = new TemplateContext { MemberRenamer = member => member.Name };
@@ -37,5 +38,35 @@ public sealed class ScribanTemplateRenderer : ITemplateRenderer
         {
             throw new TemplateException($"Template failed to render: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Merged join columns are keyed as a single literal "SourceName.ColumnName" string (see
+    /// JoinEngine), but Scriban parses a dot in <c>{{ SourceName.ColumnName }}</c> as nested
+    /// member access, not a literal name. Splitting on the first dot and exposing each source as
+    /// its own nested object lets templates reference merged fields exactly as they're shown in
+    /// the UI's field pickers, instead of erroring on a nonexistent "SourceName" variable.
+    /// </summary>
+    private static void SetVariable(
+        ScriptObject root, Dictionary<string, ScriptObject> groups, string key, object? value)
+    {
+        var dotIndex = key.IndexOf('.');
+        if (dotIndex < 0)
+        {
+            root.SetValue(key, value, true);
+            return;
+        }
+
+        var groupName = key[..dotIndex];
+        var memberName = key[(dotIndex + 1)..];
+
+        if (!groups.TryGetValue(groupName, out var group))
+        {
+            group = new ScriptObject();
+            groups[groupName] = group;
+            root.SetValue(groupName, group, true);
+        }
+
+        group.SetValue(memberName, value, true);
     }
 }
