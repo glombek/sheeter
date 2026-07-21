@@ -9,13 +9,15 @@ Sheeter is a C# WPF desktop app that loads multiple Excel spreadsheets, joins th
 ## Solution layout
 
 ```
-Sheeter.sln
+Sheeter.slnx
  ├─ Sheeter.Core            # no UI dependencies — all pipeline/domain logic lives here
  │   ├─ DataSources/        # ExcelDataSourceLoader, DataSource, ColumnInfo
  │   ├─ Joining/            # JoinEngine, JoinDefinition, JoinNode
  │   ├─ Filtering/          # FilterEngine, FilterCondition, FilterGroup, Operators
- │   ├─ Templating/         # ScribanTemplateRenderer, TemplateValidator
- │   ├─ Actions/            # IMergeAction + built-in actions (Email, Webhook, Export)
+ │   ├─ Templating/         # ScribanTemplateRenderer, TemplateValidator, MarkdownRenderer
+ │   ├─ Actions/
+ │   │   └─ Email/          # EmailActionConfig, EmailMergeAction, EmlWriter (MimeKit) — implemented.
+ │   │                      #   Webhook/Export don't exist yet (Phases 5–6).
  │   └─ Projects/           # SheeterProject, ProjectSerializer
  ├─ Sheeter.App             # WPF: Views, ViewModels (MVVM via CommunityToolkit.Mvvm)
  └─ Sheeter.Core.Tests      # xUnit
@@ -23,19 +25,17 @@ Sheeter.sln
 
 ## Build / test commands
 
-Once the solution is scaffolded:
-
 ```
-dotnet build
-dotnet test
-dotnet run --project Sheeter.App
+dotnet build Sheeter.slnx
+dotnet test Sheeter.Core.Tests/Sheeter.Core.Tests.csproj
+dotnet run --project Sheeter.App/Sheeter.App.csproj
 ```
 
-Run `dotnet test` after any change to `Sheeter.Core` — join/filter/action logic is the part most likely to have subtle edge-case bugs and is fully unit-testable without touching WPF.
+Run `dotnet test` after any change to `Sheeter.Core` — join/filter/action/templating logic is the part most likely to have subtle edge-case bugs and is fully unit-testable without touching WPF.
 
 ## Current state
 
-Phases 1–3 are done — see `PLAN.md` milestones table. `Sheeter.App` (WPF, CommunityToolkit.Mvvm) is scaffolded with Data Sources/Join/Filter tabs and a single Email Action panel wired into a straight-line pipeline (`DataSourcesViewModel → JoinViewModel → FilterViewModel → EmailActionViewModel`). The email action (`Sheeter.Core/Actions/Email/`, MimeKit-backed) is the only built-in action so far; Webhook and Spreadsheet export start at Phases 5–6. See "Phase 3 implementation notes" in `PLAN.md` for the deliberate phase-3 simplifications (single pairwise join, flat filter group, one fixed action panel instead of an Actions tab) that phases 4+ build on.
+Phases 1–3 are done — see `PLAN.md` milestones table. `Sheeter.App` has Data Sources, Join, Filter, and Email Action tabs wired into a straight-line pipeline (`DataSourcesViewModel → JoinViewModel → FilterViewModel → EmailActionViewModel`), composing one `ActionRegistry` at startup in `App.xaml.cs`. Email is the only built-in action so far and supports both HTML and Markdown body templates (`EmailActionConfig.BodyFormat`, converted via Markdig). See "Phase 3 implementation notes" in `PLAN.md` for the deliberate simplifications (single pairwise join, flat filter group, one fixed action panel instead of an Actions tab) that phases 4+ build on.
 
 ## Architectural invariants — do not violate
 
@@ -43,9 +43,11 @@ Phases 1–3 are done — see `PLAN.md` milestones table. `Sheeter.App` (WPF, Co
 - **The pipeline is one-directional and stage-agnostic**: `DataSources → Join → Filter → MergeResult → IMergeAction[]`. Join/filter code must never depend on which action(s) will run afterward — that coupling is exactly what the `IMergeAction` abstraction exists to prevent. Email is not special-cased anywhere in Core.
 - **New output types are `IMergeAction` implementations**, not special cases bolted onto the pipeline. Each new action gets its own subfolder under `Actions/`, its own config class, and a `TypeId` string used for polymorphic JSON serialization in saved projects.
 - **Action configs must serialize/deserialize via the existing type-discriminated JSON scheme** in `Projects/ProjectSerializer`. Don't add a parallel serialization path for a new action type. Concretely: a new action registers a `typeId`, an `ActionConfig` subclass, and a `Func<ActionConfig, IMergeAction>` factory with an `ActionRegistry` instance — the `ActionEntryJsonConverter` resolves the config's CLR type from that registry at read time. `ActionRegistry` is an instance class, not static/global state — don't make it static, tests rely on constructing their own registry with fake action types.
+- **New `ActionConfig` fields must be optional with a default**, never `required`, once any built-in action ships — a saved `.sheeter.json` from before the field existed must still deserialize (see `EmailActionConfig.BodyFormat` defaulting to `Html`).
 - **Scriban stays pinned to a current release**, not an old 5.x line — `dotnet build` will surface `NU190x` warnings if the referenced version has known CVEs. Check for those warnings after bumping the package.
 - **Scriban templates stay sandboxed.** Do not relax the default sandboxing (arbitrary member/reflection access) for convenience — templates are user-authored, saved to disk, and reused across projects.
 - **Type inference for filter operators happens at load time**, per column, with user override — not per-filter guessing. Gt/lt/date-before/date-after operators rely on the column's inferred type, not string comparison.
+- **Merged column names contain a literal `.`** (`JoinEngine` always qualifies as `"SourceName.ColumnName"`). This has already broken two different consumers that treat `.` as a path separator instead of a literal character: WPF's auto-generated `DataGrid` columns (fixed via `DataGridPreviewBehavior`, rebinding with `[ColumnName]` indexer syntax) and Scriban templates (fixed in `ScribanTemplateRenderer`, which now exposes each source as a nested object so `{{ Source.Field }}` resolves as member access). Any new code that binds to or renders a `MergeResult` field by name needs to account for this.
 
 ## Known edge cases to handle deliberately (not silently)
 
@@ -57,6 +59,13 @@ Phases 1–3 are done — see `PLAN.md` milestones table. `Sheeter.App` (WPF, Co
 ## Conventions
 
 - MVVM in `Sheeter.App`: ViewModels contain no direct references to `Sheeter.Core` I/O side effects beyond calling into Core services — keep view logic thin.
-- Prefer adding unit tests in `Sheeter.Core.Tests` alongside any new join/filter/action logic rather than relying on manual WPF testing for correctness.
+- Prefer adding unit tests in `Sheeter.Core.Tests` alongside any new join/filter/action/templating logic rather than relying on manual WPF testing for correctness.
 - Shared test-only fakes (e.g. a minimal `IMergeAction`/`ActionConfig` pair for exercising the registry/serialization without a real built-in action) live under `Sheeter.Core.Tests/TestSupport/`.
 - No sending of email/webhooks should happen automatically as a side effect of loading or previewing — actions only execute on an explicit user-triggered "Generate/Run" action.
+- **A computed pass-through property over another view model's property (e.g. `EmailActionViewModel.AvailableFields` over `FilterViewModel.AvailableFields`) does not raise its own `PropertyChanged` for free.** Either back it with `[ObservableProperty]` directly, or explicitly relay the source view model's `PropertyChanged` and re-raise your own — otherwise bound controls silently never refresh.
+
+## Verifying WPF changes
+
+`dotnet test` covers `Sheeter.Core` but proves nothing about the UI. For `Sheeter.App` changes, build and actually launch the app (`dotnet run --project Sheeter.App`), then confirm the change live — don't rely on "it compiles" as evidence a binding or command wiring works.
+
+This environment can drive most of that itself: invoke buttons/tabs via `UIAutomationClient`, and capture the running window with `PrintWindow` (a plain screen-region screenshot misses it — the window can render on a virtual desktop with negative screen coordinates that a naive full-screen capture won't include). What it can't reliably automate is native OS dialogs (the Open File / Save Folder pickers) — when a change needs one, ask the user to pick the file/folder or otherwise complete the dialog, then continue driving the rest of the flow. Several real bugs in this app (stale join column names after a rename, empty Filter/Email field pickers, the join-preview blank-cell bug) were only caught this way, not by compiling or by reasoning about the binding in isolation — treat a live check as required before calling a UI fix done, not optional polish.
