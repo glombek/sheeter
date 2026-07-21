@@ -49,10 +49,10 @@
             <TextBox Text="{Binding RenderedSubjectPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
                      Background="#F5F5F5" Margin="0,2,0,8" />
 
-            <TextBlock Text="Body" FontWeight="Bold" />
-            <TextBox Text="{Binding RenderedBodyPreview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                     TextWrapping="Wrap" Height="220" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
-                     Background="#F5F5F5" Margin="0,2,0,8" />
+            <TextBlock Text="Body (rendered HTML)" FontWeight="Bold" />
+            <Border BorderBrush="#CCCCCC" BorderThickness="1" Height="220" Margin="0,2,0,8">
+                <WebBrowser x:Name="BodyPreviewBrowser" />
+            </Border>
 
             <TextBlock Text="Run summary" FontWeight="Bold" Margin="0,12,0,0" />
             <TextBlock Text="{Binding Summary}" Margin="0,4,0,8" />
