@@ -8,4 +8,7 @@ public partial class DataSourcesView : UserControl
     {
         InitializeComponent();
     }
+
+    private void PreviewGrid_AutoGeneratingColumn(object sender, DataGridAutoGeneratingColumnEventArgs e) =>
+        DataGridPreviewBehavior.FixDottedColumnBinding(e);
 }

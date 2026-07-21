@@ -58,7 +58,7 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedSource.LoadError}" Foreground="Red" Margin="4" />
                 <DataGrid ItemsSource="{Binding SelectedSource.PreviewTable}" AutoGenerateColumns="True"
-                          IsReadOnly="True" />
+                          IsReadOnly="True" AutoGeneratingColumn="PreviewGrid_AutoGeneratingColumn" />
             </DockPanel>
         </GroupBox>
     </Grid>

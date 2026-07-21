@@ -94,8 +94,8 @@ public partial class JoinViewModel : ObservableObject
         {
             Left = JoinSource.From(LeftSource.DataSource),
             Right = JoinSource.From(RightSource.DataSource),
-            LeftKeyField = LeftKeyField,
-            RightKeyField = RightKeyField,
+            LeftKeyField = $"{LeftSource.DataSource.Name}.{LeftKeyField}",
+            RightKeyField = $"{RightSource.DataSource.Name}.{RightKeyField}",
             JoinType = JoinType,
             DuplicateKeyMode = DuplicateKeyMode,
         };
