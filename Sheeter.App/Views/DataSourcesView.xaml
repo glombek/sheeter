@@ -36,17 +36,12 @@
                         </GridViewColumn.CellTemplate>
                     </GridViewColumn>
                     <GridViewColumn Header="Rows" Width="60" DisplayMemberBinding="{Binding DataSource.Rows.Count}" />
-                    <GridViewColumn Header="" Width="140">
+                    <GridViewColumn Header="" Width="80">
                         <GridViewColumn.CellTemplate>
                             <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="Load"
-                                            Command="{Binding DataContext.LoadSheetCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
-                                            CommandParameter="{Binding}" Margin="0,0,4,0" />
-                                    <Button Content="Remove"
-                                            Command="{Binding DataContext.RemoveDataSourceCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
-                                            CommandParameter="{Binding}" />
-                                </StackPanel>
+                                <Button Content="Remove"
+                                        Command="{Binding DataContext.RemoveDataSourceCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                        CommandParameter="{Binding}" />
                             </DataTemplate>
                         </GridViewColumn.CellTemplate>
                     </GridViewColumn>

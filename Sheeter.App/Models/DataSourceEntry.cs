@@ -29,6 +29,25 @@ public partial class DataSourceEntry : ObservableObject
 
     public ObservableCollection<string> AvailableSheets { get; } = [];
 
+    // Renaming the source re-loads so DataSource.Name (used to qualify join columns) never
+    // drifts from the name shown in the UI, and picking a sheet loads it immediately — there's
+    // no separate manual "Load" step for the user to remember to click.
+    partial void OnNameChanged(string value)
+    {
+        if (DataSource is not null)
+        {
+            Load();
+        }
+    }
+
+    partial void OnSelectedSheetNameChanged(string? value)
+    {
+        if (value is not null)
+        {
+            Load();
+        }
+    }
+
     public void Load()
     {
         if (string.IsNullOrWhiteSpace(SelectedSheetName))

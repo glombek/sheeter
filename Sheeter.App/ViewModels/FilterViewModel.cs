@@ -33,7 +33,8 @@ public partial class FilterViewModel : ObservableObject
     [ObservableProperty]
     private DataTable? _previewTable;
 
-    public IReadOnlyList<string> AvailableFields { get; private set; } = [];
+    [ObservableProperty]
+    private IReadOnlyList<string> _availableFields = [];
 
     public MergeResult? FilteredResult { get; private set; }
 
@@ -42,9 +43,20 @@ public partial class FilterViewModel : ObservableObject
         _joinViewModel = joinViewModel;
     }
 
+    /// <summary>Refreshes the field picker from the upstream join/pass-through result without
+    /// requiring the user to apply a filter first just to see what fields are available.</summary>
+    private void RefreshAvailableFields()
+    {
+        var input = _joinViewModel.GetEffectiveMergeResult();
+        AvailableFields = input?.Columns.Select(c => c.Name).ToList() ?? [];
+    }
+
     [RelayCommand]
-    private void AddCondition() =>
+    private void AddCondition()
+    {
+        RefreshAvailableFields();
         Conditions.Add(new FilterConditionEntry { Field = AvailableFields.FirstOrDefault() ?? string.Empty });
+    }
 
     [RelayCommand]
     private void RemoveCondition(FilterConditionEntry? entry)
@@ -70,7 +82,7 @@ public partial class FilterViewModel : ObservableObject
             return;
         }
 
-        AvailableFields = input.Columns.Select(c => c.Name).ToList();
+        RefreshAvailableFields();
 
         var group = new FilterGroup
         {

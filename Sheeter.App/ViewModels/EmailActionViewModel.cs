@@ -42,10 +42,54 @@ public partial class EmailActionViewModel : ObservableObject
     [ObservableProperty]
     private bool _isGenerating;
 
+    [ObservableProperty]
+    private string? _renderedSubjectPreview;
+
+    [ObservableProperty]
+    private string? _renderedBodyPreview;
+
+    [ObservableProperty]
+    private string? _previewError;
+
     public EmailActionViewModel(FilterViewModel filterViewModel, ActionRegistry actionRegistry)
     {
         _filterViewModel = filterViewModel;
         _actionRegistry = actionRegistry;
+
+        // FilterViewModel.AvailableFields is our own AvailableFields' only data source, but it's
+        // a pass-through computed property — relay the change so bound ComboBoxes refresh.
+        _filterViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(FilterViewModel.AvailableFields))
+            {
+                OnPropertyChanged(nameof(AvailableFields));
+            }
+        };
+    }
+
+    [RelayCommand]
+    private void PreviewTemplate()
+    {
+        PreviewError = null;
+        RenderedSubjectPreview = null;
+        RenderedBodyPreview = null;
+
+        var sampleRow = _filterViewModel.FilteredResult?.Rows.FirstOrDefault();
+        if (sampleRow is null)
+        {
+            PreviewError = "Apply a filter first to preview against a sample row.";
+            return;
+        }
+
+        try
+        {
+            RenderedSubjectPreview = _templateRenderer.Render(SubjectTemplate, sampleRow.Fields);
+            RenderedBodyPreview = _templateRenderer.Render(BodyTemplate, sampleRow.Fields);
+        }
+        catch (TemplateException ex)
+        {
+            PreviewError = ex.Message;
+        }
     }
 
     [RelayCommand]

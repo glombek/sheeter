@@ -46,11 +46,6 @@ public partial class DataSourcesViewModel : ObservableObject
 
         Sources.Add(entry);
         SelectedSource = entry;
-
-        if (entry.SelectedSheetName is not null)
-        {
-            entry.Load();
-        }
     }
 
     [RelayCommand]
@@ -67,7 +62,4 @@ public partial class DataSourcesViewModel : ObservableObject
             SelectedSource = Sources.FirstOrDefault();
         }
     }
-
-    [RelayCommand]
-    private void LoadSheet(DataSourceEntry? entry) => entry?.Load();
 }

@@ -35,11 +35,26 @@
                 <TextBox Text="{Binding OutputDirectory, UpdateSourceTrigger=PropertyChanged}" />
             </DockPanel>
 
-            <Button Content="Generate" Command="{Binding GenerateCommand}" Padding="10,6" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Preview" Command="{Binding PreviewTemplateCommand}" Padding="10,6" Margin="0,0,8,0" />
+                <Button Content="Generate" Command="{Binding GenerateCommand}" Padding="10,6" />
+            </StackPanel>
         </StackPanel>
 
         <StackPanel Grid.Column="1">
-            <TextBlock Text="Run summary" FontWeight="Bold" />
+            <TextBlock Text="Preview (against the first filtered row)" FontWeight="Bold" />
+            <TextBlock Text="{Binding PreviewError}" Foreground="Red" TextWrapping="Wrap" Margin="0,0,0,4" />
+
+            <TextBlock Text="Subject" FontWeight="Bold" Margin="0,4,0,0" />
+            <TextBox Text="{Binding RenderedSubjectPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                     Background="#F5F5F5" Margin="0,2,0,8" />
+
+            <TextBlock Text="Body" FontWeight="Bold" />
+            <TextBox Text="{Binding RenderedBodyPreview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                     TextWrapping="Wrap" Height="220" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                     Background="#F5F5F5" Margin="0,2,0,8" />
+
+            <TextBlock Text="Run summary" FontWeight="Bold" Margin="0,12,0,0" />
             <TextBlock Text="{Binding Summary}" Margin="0,4,0,8" />
             <TextBlock Text="{Binding Error}" Foreground="Red" TextWrapping="Wrap" />
         </StackPanel>
