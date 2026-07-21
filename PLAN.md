@@ -1,0 +1,151 @@
+# Sheeter — Architecture Plan
+
+## Overview
+
+Sheeter is a C# WPF desktop application that:
+
+1. Loads multiple Excel spreadsheets
+2. Joins them on two matching ID fields
+3. Filters the joined rows (empty, not empty, equals, gt, lt, date before/after, etc.)
+4. Runs one or more pluggable **actions** against the resulting rows — starting with generating HTML mail-merge emails (Scriban templating, output as `.eml`/`.html` for manual review — no automatic sending), with webhook push and spreadsheet export planned as additional action types
+5. Saves the full configuration (data sources, join, filter, actions) and templates to disk for reuse
+
+**Stack:** .NET 8, WPF, ClosedXML (Excel read/write), Scriban (templating), CommunityToolkit.Mvvm, System.Text.Json (config persistence), MailKit/MimeKit (`.eml` generation).
+
+## Decisions locked in
+
+- **App type:** WPF desktop app
+- **Sending:** Generate only — produces `.eml`/`.html` files for manual review/send, no direct SMTP/Outlook/Graph integration in v1
+- **Templating engine:** Scriban (sandboxed by default — matters since templates are user-authored and saved/shared)
+- **Input formats:** Excel (`.xlsx`) only, via ClosedXML
+
+## Core pipeline
+
+```
+DataSources → Join → Filter → MergeResult (ordered rows + column schema)
+                                     │
+                                     ▼
+                         one or more IMergeAction instances
+                    (Email generation, Webhook push, Spreadsheet export, …)
+```
+
+The join/filter stages don't know or care what happens to the rows afterward — they just produce a `MergeResult`. Everything downstream is an **action**. This keeps future output types (webhook push, spreadsheet export, etc.) from requiring a rewrite of the core pipeline.
+
+## Domain model
+
+```
+DataSource       — one loaded spreadsheet: file path, sheet name, column list, rows (as dictionaries)
+JoinDefinition   — LeftSource, RightSource, LeftKeyField, RightKeyField, JoinType (inner/left)
+                   → supports chaining (join result of A+B against C) via a JoinNode tree
+FilterCondition  — Field, Operator (Equals, NotEquals, Empty, NotEmpty, GreaterThan, LessThan,
+                   Contains, DateBefore, DateAfter, DateEquals), Value
+FilterGroup      — list of conditions + AND/OR combinator, nestable
+MergedRow        — flattened dictionary<string, object?> per output row after join+filter,
+                   with column names disambiguated (e.g. "Orders.Status" vs "Customers.Status")
+MergeResult      — ordered MergedRow list + merged column schema (names + inferred types)
+```
+
+## Action abstraction
+
+```csharp
+// Sheeter.Core/Actions/IMergeAction.cs
+public interface IMergeAction
+{
+    string TypeId { get; }              // "email.generate", "webhook.post", "export.xlsx"
+    ActionScope Scope { get; }          // PerRow or Batch
+    IReadOnlyList<string> GetReferencedFields(); // for validation/autocomplete against merged columns
+    Task<ActionRunResult> RunAsync(MergeResult rows, ActionRunContext ctx, CancellationToken ct);
+}
+
+public enum ActionScope { PerRow, Batch }
+```
+
+- **PerRow** actions execute once per surviving row (email generation, per-row webhook POST).
+- **Batch** actions execute once against the whole result set (spreadsheet export, a single webhook call with a JSON array payload).
+
+Each action type has its own config class (`EmailActionConfig`, `WebhookActionConfig`, `SpreadsheetExportActionConfig`), serialized polymorphically (type-discriminated JSON) as part of the saved project. A project can hold **multiple configured actions** at once (e.g. generate emails *and* export filtered rows to xlsx in the same run).
+
+Registration is a simple internal registry (`Dictionary<string, Func<IMergeAction>>` in `Sheeter.Core`) for v1. The interface is shape-compatible with a future reflection/plugin-based loader (scan a `Plugins/` folder for `IMergeAction` implementations) without breaking existing saved configs — deliberately out of scope for v1.
+
+### Shared services actions draw on
+
+- **`ITemplateRenderer`** (Scriban-backed) — not owned by the email action. Any action that needs to turn row data + a template string into text uses this: email subject/body, webhook JSON payload, export filename patterns.
+- **`FieldCatalog`** — the merged column schema (names + inferred types), used to drive template autocomplete and filter/field pickers, shared across the Filter tab and every action's config UI.
+
+### Built-in actions for v1
+
+| Action | Scope | Config | Behavior |
+|---|---|---|---|
+| **Email generation** | PerRow | Subject template, HTML body template, To-field mapping, output folder | Renders Scriban templates per row → writes `.eml` via MimeKit |
+| **Webhook push** | PerRow or Batch (user choice) | URL, HTTP method, headers, JSON body template (Scriban), batch wrapper option | POSTs rendered JSON per row, or one array payload for the whole result set |
+| **Spreadsheet export** | Batch | Column selection/order, output path | Writes the merged+filtered `MergeResult` to a new `.xlsx` via ClosedXML |
+
+Email is the flagship action for v1 but is not special-cased in Core — it's just the first implementation of `IMergeAction`.
+
+## Solution layout
+
+```
+Sheeter.sln
+ ├─ Sheeter.Core
+ │   ├─ DataSources/       (ExcelDataSourceLoader, DataSource, ColumnInfo)
+ │   ├─ Joining/           (JoinEngine, JoinDefinition, JoinNode)
+ │   ├─ Filtering/         (FilterEngine, FilterCondition, FilterGroup, Operators)
+ │   ├─ Templating/        (ScribanTemplateRenderer, TemplateValidator)
+ │   ├─ Actions/
+ │   │   ├─ IMergeAction.cs, ActionRunContext.cs, ActionRunResult.cs
+ │   │   ├─ Email/         (EmailActionConfig, EmailMergeAction, EmlWriter)
+ │   │   ├─ Webhook/       (WebhookActionConfig, WebhookMergeAction)
+ │   │   └─ Export/        (SpreadsheetExportActionConfig, SpreadsheetExportAction)
+ │   └─ Projects/          (SheeterProject, ProjectSerializer)
+ ├─ Sheeter.App             (WPF: Views, ViewModels)
+ └─ Sheeter.Core.Tests
+```
+
+Keeping join/filter/action logic in a UI-free Core project matters most here: it's the part with real edge cases (type coercion for gt/lt on mixed string/number/date columns, null handling, duplicate keys on join) and needs to be unit-testable independent of WPF.
+
+## Saved project file (`.sheeter.json`)
+
+```jsonc
+{
+  "dataSources": [ /* ... */ ],
+  "join": { /* ... */ },
+  "filter": { /* ... */ },
+  "actions": [
+    { "typeId": "email.generate", "config": { /* EmailActionConfig */ } },
+    { "typeId": "export.xlsx", "config": { /* SpreadsheetExportActionConfig */ } }
+  ]
+}
+```
+
+Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an email body or a webhook payload template can be reused across projects.
+
+## UI flow (WPF screens)
+
+1. **Data Sources tab** — add/remove spreadsheets, pick sheet, preview grid (first N rows), column type override.
+2. **Join tab** — pick left/right source + key fields per pair, live preview of match/no-match counts.
+3. **Filter tab** — visual filter-group builder (field dropdown populated from merged columns, operator dropdown, value input that adapts to field type — date picker for date fields, etc.), live "N of M rows match" counter.
+4. **Actions tab** — a list of configured actions (add/remove/reorder), each opening its own editor pane:
+   - **Email**: Scriban editor (subject + HTML body) with a field-picker sidebar and live rendered preview against a selected sample row.
+   - **Webhook**: URL/headers/JSON-template editor.
+   - **Export**: column picker + output path.
+   "Generate" runs all configured actions against the current `MergeResult` in one pass, with a per-action summary (rows processed, failures).
+5. Menu: **Save Project / Open Project** (`.sheeter.json`), **Save Template As / Load Template**.
+
+## Milestones
+
+| Phase | Deliverable |
+|---|---|
+| 1 | Core: Excel loading, join engine, filter engine + unit tests (no UI) |
+| 2 | Core: `IMergeAction` abstraction, `ITemplateRenderer`, project JSON serialization |
+| 3 | Core + App: Email action end-to-end (config → render → `.eml`) wired to WPF Data Sources/Join/Filter tabs |
+| 4 | WPF: Actions tab (add/remove/configure), Filter builder polish |
+| 5 | Webhook action (Core + config UI) |
+| 6 | Spreadsheet export action (Core + config UI) |
+| 7 | Save/load project & template files end-to-end, error surfacing, polish |
+
+## Key risks to flag now
+
+- **Type coercion for gt/lt/date filters**: Excel cells can look like text but be numbers/dates — infer types at load time and let the user override per column rather than guessing per-filter.
+- **Join key ambiguity**: duplicate keys on the "right" source (one-to-many) — decide now whether that's an error, first-match, or row-multiplication, since it changes merge semantics.
+- **Template safety**: since templates are saved/loaded from disk and reusable, Scriban's default sandboxing (no arbitrary member access) should stay on rather than being relaxed for convenience.
+- **Action extensibility**: v1 uses an internal registry, not a true plugin loader. `IMergeAction` and the polymorphic action config serialization should stay stable enough that a future plugin loader can be added without breaking saved `.sheeter.json` projects.
