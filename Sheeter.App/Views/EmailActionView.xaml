@@ -15,7 +15,10 @@
             <TextBlock Text="Subject template" FontWeight="Bold" />
             <TextBox Text="{Binding SubjectTemplate, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
 
-            <TextBlock Text="Body template (HTML, Scriban)" FontWeight="Bold" />
+            <DockPanel Margin="0,0,0,2">
+                <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding BodyFormats}" SelectedItem="{Binding BodyFormat}" Width="100" />
+                <TextBlock Text="Body template (Scriban)" FontWeight="Bold" VerticalAlignment="Center" />
+            </DockPanel>
             <TextBox Text="{Binding BodyTemplate, UpdateSourceTrigger=PropertyChanged}"
                      AcceptsReturn="True" TextWrapping="Wrap" Height="220"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Margin="0,2,0,8" />

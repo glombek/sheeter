@@ -14,12 +14,16 @@ public partial class EmailActionViewModel : ObservableObject
     private readonly ITemplateRenderer _templateRenderer = new ScribanTemplateRenderer();
 
     public IReadOnlyList<string> AvailableFields => _filterViewModel.AvailableFields;
+    public IReadOnlyList<EmailBodyFormat> BodyFormats { get; } = Enum.GetValues<EmailBodyFormat>();
 
     [ObservableProperty]
     private string _subjectTemplate = "Hello {{ Name }}";
 
     [ObservableProperty]
     private string _bodyTemplate = "<p>Hello {{ Name }},</p>";
+
+    [ObservableProperty]
+    private EmailBodyFormat _bodyFormat = EmailBodyFormat.Html;
 
     [ObservableProperty]
     private string? _toField;
@@ -84,7 +88,10 @@ public partial class EmailActionViewModel : ObservableObject
         try
         {
             RenderedSubjectPreview = _templateRenderer.Render(SubjectTemplate, sampleRow.Fields);
-            RenderedBodyPreview = _templateRenderer.Render(BodyTemplate, sampleRow.Fields);
+            var renderedBody = _templateRenderer.Render(BodyTemplate, sampleRow.Fields);
+            RenderedBodyPreview = BodyFormat == EmailBodyFormat.Markdown
+                ? MarkdownRenderer.ToHtml(renderedBody)
+                : renderedBody;
         }
         catch (TemplateException ex)
         {
@@ -134,6 +141,7 @@ public partial class EmailActionViewModel : ObservableObject
             {
                 SubjectTemplate = SubjectTemplate,
                 BodyTemplate = BodyTemplate,
+                BodyFormat = BodyFormat,
                 ToField = ToField,
                 FromAddress = FromAddress,
                 FromName = string.IsNullOrWhiteSpace(FromName) ? null : FromName,

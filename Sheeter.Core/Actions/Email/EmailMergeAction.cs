@@ -1,5 +1,6 @@
 using MimeKit;
 using Sheeter.Core.Model;
+using Sheeter.Core.Templating;
 
 namespace Sheeter.Core.Actions.Email;
 
@@ -43,7 +44,10 @@ public sealed class EmailMergeAction : IMergeAction
                 }
 
                 var subject = ctx.TemplateRenderer.Render(_config.SubjectTemplate, row.Fields);
-                var body = ctx.TemplateRenderer.Render(_config.BodyTemplate, row.Fields);
+                var renderedBody = ctx.TemplateRenderer.Render(_config.BodyTemplate, row.Fields);
+                var htmlBody = _config.BodyFormat == EmailBodyFormat.Markdown
+                    ? MarkdownRenderer.ToHtml(renderedBody)
+                    : renderedBody;
 
                 var message = new MimeMessage();
                 message.From.Add(string.IsNullOrWhiteSpace(_config.FromName)
@@ -51,7 +55,7 @@ public sealed class EmailMergeAction : IMergeAction
                     : new MailboxAddress(_config.FromName, _config.FromAddress));
                 message.To.Add(MailboxAddress.Parse(recipient));
                 message.Subject = subject;
-                message.Body = new BodyBuilder { HtmlBody = body }.ToMessageBody();
+                message.Body = new BodyBuilder { HtmlBody = htmlBody }.ToMessageBody();
 
                 EmlWriter.Write(message, _config.OutputDirectory, $"row-{i + 1}");
                 succeeded++;

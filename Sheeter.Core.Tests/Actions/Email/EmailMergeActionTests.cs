@@ -66,6 +66,31 @@ public class EmailMergeActionTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_MarkdownBodyFormat_ConvertsRenderedMarkdownToHtml()
+    {
+        var action = new EmailMergeAction(new EmailActionConfig
+        {
+            SubjectTemplate = "Hello {{ Name }}",
+            BodyTemplate = "# Hi {{ Name }}\n\nThis is **bold** and *italic*.",
+            BodyFormat = EmailBodyFormat.Markdown,
+            ToField = "Email",
+            FromAddress = "sender@example.com",
+            OutputDirectory = _outputDirectory,
+        });
+
+        var result = RowsFrom(
+            new Dictionary<string, object?> { ["Name"] = "Alice", ["Email"] = "alice@example.com" });
+
+        var runResult = await action.RunAsync(result, ContextFor(_outputDirectory), CancellationToken.None);
+
+        Assert.Equal(1, runResult.SucceededCount);
+        var message = MimeMessage.Load(Directory.GetFiles(_outputDirectory, "*.eml").Single());
+        Assert.Contains("<h1>Hi Alice</h1>", message.HtmlBody);
+        Assert.Contains("<strong>bold</strong>", message.HtmlBody);
+        Assert.Contains("<em>italic</em>", message.HtmlBody);
+    }
+
+    [Fact]
     public async Task RunAsync_RowMissingToField_RecordsFailureWithoutAbortingBatch()
     {
         var action = new EmailMergeAction(new EmailActionConfig
@@ -107,7 +132,8 @@ public class EmailMergeActionTests : IDisposable
             Config = new EmailActionConfig
             {
                 SubjectTemplate = "Hi {{ Name }}",
-                BodyTemplate = "<p>Body</p>",
+                BodyTemplate = "# Body",
+                BodyFormat = EmailBodyFormat.Markdown,
                 ToField = "Email",
                 FromAddress = "sender@example.com",
                 OutputDirectory = _outputDirectory,
@@ -122,6 +148,7 @@ public class EmailMergeActionTests : IDisposable
         var config = Assert.IsType<EmailActionConfig>(roundTripped.Actions[0].Config);
         Assert.Equal("Hi {{ Name }}", config.SubjectTemplate);
         Assert.Equal("Email", config.ToField);
+        Assert.Equal(EmailBodyFormat.Markdown, config.BodyFormat);
 
         var action = registry.CreateAction(roundTripped.Actions[0]);
         Assert.IsType<EmailMergeAction>(action);
