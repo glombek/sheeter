@@ -33,12 +33,17 @@ dotnet run --project Sheeter.App
 
 Run `dotnet test` after any change to `Sheeter.Core` — join/filter/action logic is the part most likely to have subtle edge-case bugs and is fully unit-testable without touching WPF.
 
+## Current state
+
+Phase 1 (Excel loading, join engine, filter engine) and Phase 2 (`IMergeAction` abstraction, `ITemplateRenderer`, project JSON serialization) are done — see `PLAN.md` milestones table. No built-in action (Email/Webhook/Export) exists yet; that starts at Phase 3. `Sheeter.App` (WPF) hasn't been scaffolded yet either.
+
 ## Architectural invariants — do not violate
 
 - **`Sheeter.Core` must stay UI-free.** No `System.Windows.*` references. All pipeline logic (data source loading, joining, filtering, templating, actions) belongs in Core so it stays testable and reusable.
 - **The pipeline is one-directional and stage-agnostic**: `DataSources → Join → Filter → MergeResult → IMergeAction[]`. Join/filter code must never depend on which action(s) will run afterward — that coupling is exactly what the `IMergeAction` abstraction exists to prevent. Email is not special-cased anywhere in Core.
 - **New output types are `IMergeAction` implementations**, not special cases bolted onto the pipeline. Each new action gets its own subfolder under `Actions/`, its own config class, and a `TypeId` string used for polymorphic JSON serialization in saved projects.
-- **Action configs must serialize/deserialize via the existing type-discriminated JSON scheme** in `Projects/ProjectSerializer`. Don't add a parallel serialization path for a new action type.
+- **Action configs must serialize/deserialize via the existing type-discriminated JSON scheme** in `Projects/ProjectSerializer`. Don't add a parallel serialization path for a new action type. Concretely: a new action registers a `typeId`, an `ActionConfig` subclass, and a `Func<ActionConfig, IMergeAction>` factory with an `ActionRegistry` instance — the `ActionEntryJsonConverter` resolves the config's CLR type from that registry at read time. `ActionRegistry` is an instance class, not static/global state — don't make it static, tests rely on constructing their own registry with fake action types.
+- **Scriban stays pinned to a current release**, not an old 5.x line — `dotnet build` will surface `NU190x` warnings if the referenced version has known CVEs. Check for those warnings after bumping the package.
 - **Scriban templates stay sandboxed.** Do not relax the default sandboxing (arbitrary member/reflection access) for convenience — templates are user-authored, saved to disk, and reused across projects.
 - **Type inference for filter operators happens at load time**, per column, with user override — not per-filter guessing. Gt/lt/date-before/date-after operators rely on the column's inferred type, not string comparison.
 
@@ -53,4 +58,5 @@ Run `dotnet test` after any change to `Sheeter.Core` — join/filter/action logi
 
 - MVVM in `Sheeter.App`: ViewModels contain no direct references to `Sheeter.Core` I/O side effects beyond calling into Core services — keep view logic thin.
 - Prefer adding unit tests in `Sheeter.Core.Tests` alongside any new join/filter/action logic rather than relying on manual WPF testing for correctness.
+- Shared test-only fakes (e.g. a minimal `IMergeAction`/`ActionConfig` pair for exercising the registry/serialization without a real built-in action) live under `Sheeter.Core.Tests/TestSupport/`.
 - No sending of email/webhooks should happen automatically as a side effect of loading or previewing — actions only execute on an explicit user-triggered "Generate/Run" action.

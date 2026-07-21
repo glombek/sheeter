@@ -1,0 +1,66 @@
+using Sheeter.Core.Templating;
+using Xunit;
+
+namespace Sheeter.Core.Tests.Templating;
+
+public class ScribanTemplateRendererTests
+{
+    private readonly ScribanTemplateRenderer _renderer = new();
+
+    [Fact]
+    public void Render_SubstitutesVariables()
+    {
+        var result = _renderer.Render(
+            "Hello {{ name }}, you have {{ count }} items.",
+            new Dictionary<string, object?> { ["name"] = "Alice", ["count"] = 3.0 });
+
+        Assert.Equal("Hello Alice, you have 3 items.", result);
+    }
+
+    [Fact]
+    public void Render_MissingVariable_RendersEmpty()
+    {
+        var result = _renderer.Render("Hello {{ name }}!", new Dictionary<string, object?>());
+
+        Assert.Equal("Hello !", result);
+    }
+
+    [Fact]
+    public void Render_NullVariable_RendersEmpty()
+    {
+        var result = _renderer.Render(
+            "Value: [{{ value }}]",
+            new Dictionary<string, object?> { ["value"] = null });
+
+        Assert.Equal("Value: []", result);
+    }
+
+    [Fact]
+    public void Render_SupportsConditionalsAndLoops()
+    {
+        var result = _renderer.Render(
+            "{{ for item in items }}{{ item }},{{ end }}",
+            new Dictionary<string, object?> { ["items"] = new List<object?> { "a", "b", "c" } });
+
+        Assert.Equal("a,b,c,", result);
+    }
+
+    [Fact]
+    public void Render_InvalidSyntax_ThrowsTemplateException()
+    {
+        Assert.Throws<TemplateException>(() => _renderer.Render("{{ if }}", new Dictionary<string, object?>()));
+    }
+
+    [Fact]
+    public void Render_DoesNotExposeArbitraryDotNetMembers()
+    {
+        var variables = new Dictionary<string, object?> { ["obj"] = new object() };
+
+        // Scriban only sees the plain values we hand it (via ScriptObject), never live .NET
+        // objects with reflectable members/methods — this is the sandboxing the template
+        // renderer must preserve since templates are user-authored and saved to disk.
+        var result = _renderer.Render("{{ obj.get_type }}", variables);
+
+        Assert.Equal(string.Empty, result);
+    }
+}

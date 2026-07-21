@@ -133,15 +133,22 @@ Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an
 
 ## Milestones
 
-| Phase | Deliverable |
-|---|---|
-| 1 | Core: Excel loading, join engine, filter engine + unit tests (no UI) |
-| 2 | Core: `IMergeAction` abstraction, `ITemplateRenderer`, project JSON serialization |
-| 3 | Core + App: Email action end-to-end (config → render → `.eml`) wired to WPF Data Sources/Join/Filter tabs |
-| 4 | WPF: Actions tab (add/remove/configure), Filter builder polish |
-| 5 | Webhook action (Core + config UI) |
-| 6 | Spreadsheet export action (Core + config UI) |
-| 7 | Save/load project & template files end-to-end, error surfacing, polish |
+| Phase | Deliverable | Status |
+|---|---|---|
+| 1 | Core: Excel loading, join engine, filter engine + unit tests (no UI) | Done |
+| 2 | Core: `IMergeAction` abstraction, `ITemplateRenderer`, project JSON serialization | Done |
+| 3 | Core + App: Email action end-to-end (config → render → `.eml`) wired to WPF Data Sources/Join/Filter tabs | Not started |
+| 4 | WPF: Actions tab (add/remove/configure), Filter builder polish | Not started |
+| 5 | Webhook action (Core + config UI) | Not started |
+| 6 | Spreadsheet export action (Core + config UI) | Not started |
+| 7 | Save/load project & template files end-to-end, error surfacing, polish | Not started |
+
+### Phase 2 implementation notes
+
+- `ActionRegistry` is an instance class (not static/global) mapping `typeId` → config CLR type + a `Func<ActionConfig, IMergeAction>` factory. The app composes one instance at startup and registers each built-in action against it; tests construct their own registry with fake action types. This is a slight refinement of the "simple internal registry" language above, needed so a saved project's actions can actually be reconstructed (config → concrete `IMergeAction`), and so the registry doesn't leak process-wide mutable state into tests.
+- The `{ "typeId": ..., "config": {...} }` shape from the saved-project example below is implemented literally as `ActionEntry` (`TypeId` + `ActionConfig Config`), serialized via a custom `ActionEntryJsonConverter` that resolves `config`'s CLR type from the `ActionRegistry` at read time — new action types don't need compile-time JSON attributes to round-trip.
+- Project persistence uses separate `*Definition` DTOs (`DataSourceDefinition`, `JoinNodeDefinition`/`JoinSourceDefinition`) rather than serializing the runtime `DataSource`/`JoinNode` graph directly, since those embed the fully loaded row data — a saved project stores only file/sheet references (re-read from the workbook on open) plus the join tree by data source name.
+- Scriban is pinned to the latest release (7.2.5 as of this writing), not an older 5.x line — `dotnet build` flagged multiple known CVEs against Scriban 5.10.0. Bump deliberately and re-check `dotnet build` output for `NU190x` warnings when touching this dependency.
 
 ## Key risks to flag now
 
