@@ -53,12 +53,12 @@ public sealed class ScribanTemplateRenderer : ITemplateRenderer
         var dotIndex = key.IndexOf('.');
         if (dotIndex < 0)
         {
-            root.SetValue(key, value, true);
+            root.SetValue(NormalizeIdentifier(key), value, true);
             return;
         }
 
-        var groupName = key[..dotIndex];
-        var memberName = key[(dotIndex + 1)..];
+        var groupName = NormalizeIdentifier(key[..dotIndex]);
+        var memberName = NormalizeIdentifier(key[(dotIndex + 1)..]);
 
         if (!groups.TryGetValue(groupName, out var group))
         {
@@ -68,5 +68,24 @@ public sealed class ScribanTemplateRenderer : ITemplateRenderer
         }
 
         group.SetValue(memberName, value, true);
+    }
+
+    /// <summary>
+    /// Column names come from spreadsheet headers and can contain spaces or other characters
+    /// that aren't valid in a bare Scriban reference (<c>{{ Customer Name }}</c> fails to parse).
+    /// Non-identifier characters are replaced with underscores so every field is reachable as a
+    /// plain <c>{{ Field_Name }}</c> without requiring indexer syntax.
+    /// </summary>
+    private static string NormalizeIdentifier(string name)
+    {
+        var chars = new char[name.Length];
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            chars[i] = char.IsLetterOrDigit(c) || c == '_' ? c : '_';
+        }
+
+        var normalized = new string(chars);
+        return normalized.Length > 0 && char.IsDigit(normalized[0]) ? "_" + normalized : normalized;
     }
 }

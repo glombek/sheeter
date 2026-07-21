@@ -35,6 +35,29 @@ public class ScribanTemplateRendererTests
     }
 
     [Fact]
+    public void Render_SpacedColumnName_NormalizesToUnderscore()
+    {
+        // Spreadsheet headers routinely contain spaces, which aren't valid in a bare Scriban
+        // reference (`{{ Customer Name }}` fails to parse) — normalize to underscores so every
+        // field is reachable as a plain identifier.
+        var result = _renderer.Render(
+            "Hi {{ Customer_Name }}",
+            new Dictionary<string, object?> { ["Customer Name"] = "Alice" });
+
+        Assert.Equal("Hi Alice", result);
+    }
+
+    [Fact]
+    public void Render_SpacedDottedColumnName_NormalizesBothSegments()
+    {
+        var result = _renderer.Render(
+            "Hi {{ Order_Details.Customer_Name }}",
+            new Dictionary<string, object?> { ["Order Details.Customer Name"] = "Alice" });
+
+        Assert.Equal("Hi Alice", result);
+    }
+
+    [Fact]
     public void Render_UnqualifiedReferenceToDottedField_RendersEmpty()
     {
         var result = _renderer.Render(
