@@ -1,0 +1,98 @@
+using System.Collections.ObjectModel;
+using System.Data;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Sheeter.App.Models;
+using Sheeter.Core.Filtering;
+using Sheeter.Core.Model;
+
+namespace Sheeter.App.ViewModels;
+
+/// <summary>
+/// A flat list of conditions combined with a single AND/OR (nested filter groups are a phase 4
+/// "Filter builder polish" concern per PLAN.md — <see cref="FilterGroup"/> already supports them).
+/// </summary>
+public partial class FilterViewModel : ObservableObject
+{
+    private readonly JoinViewModel _joinViewModel;
+
+    public ObservableCollection<FilterConditionEntry> Conditions { get; } = [];
+
+    public IReadOnlyList<FilterOperator> Operators { get; } = Enum.GetValues<FilterOperator>();
+    public IReadOnlyList<LogicalOperator> Combinators { get; } = Enum.GetValues<LogicalOperator>();
+
+    [ObservableProperty]
+    private LogicalOperator _combinator = LogicalOperator.And;
+
+    [ObservableProperty]
+    private string? _error;
+
+    [ObservableProperty]
+    private string _summary = string.Empty;
+
+    [ObservableProperty]
+    private DataTable? _previewTable;
+
+    public IReadOnlyList<string> AvailableFields { get; private set; } = [];
+
+    public MergeResult? FilteredResult { get; private set; }
+
+    public FilterViewModel(JoinViewModel joinViewModel)
+    {
+        _joinViewModel = joinViewModel;
+    }
+
+    [RelayCommand]
+    private void AddCondition() =>
+        Conditions.Add(new FilterConditionEntry { Field = AvailableFields.FirstOrDefault() ?? string.Empty });
+
+    [RelayCommand]
+    private void RemoveCondition(FilterConditionEntry? entry)
+    {
+        if (entry is not null)
+        {
+            Conditions.Remove(entry);
+        }
+    }
+
+    [RelayCommand]
+    private void ApplyFilter()
+    {
+        Error = null;
+        FilteredResult = null;
+        PreviewTable = null;
+        Summary = string.Empty;
+
+        var input = _joinViewModel.GetEffectiveMergeResult();
+        if (input is null)
+        {
+            Error = "Load data sources and, if there's more than one, run a join preview first.";
+            return;
+        }
+
+        AvailableFields = input.Columns.Select(c => c.Name).ToList();
+
+        var group = new FilterGroup
+        {
+            Combinator = Combinator,
+            Conditions = Conditions
+                .Select(c => new FilterCondition { Field = c.Field, Operator = c.Operator, Value = c.Value })
+                .ToList(),
+        };
+
+        try
+        {
+            var filtered = FilterEngine.Apply(input, group);
+            FilteredResult = filtered;
+            Summary = $"{filtered.Rows.Count} of {input.Rows.Count} rows match";
+            PreviewTable = DataTableConverter.Build(
+                filtered.Columns,
+                filtered.Rows.Count,
+                (i, field) => filtered.Rows[i][field]);
+        }
+        catch (FilterException ex)
+        {
+            Error = ex.Message;
+        }
+    }
+}

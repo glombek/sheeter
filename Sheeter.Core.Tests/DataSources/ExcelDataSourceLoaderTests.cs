@@ -26,6 +26,22 @@ public class ExcelDataSourceLoaderTests : IDisposable
     }
 
     [Fact]
+    public void GetSheetNames_ReturnsAllWorksheetNamesInOrder()
+    {
+        using (var workbook = new XLWorkbook())
+        {
+            workbook.Worksheets.Add("Sheet1");
+            workbook.Worksheets.Add("Sheet2");
+            workbook.Worksheets.Add("Orders");
+            workbook.SaveAs(_filePath);
+        }
+
+        var sheetNames = ExcelDataSourceLoader.GetSheetNames(_filePath);
+
+        Assert.Equal(["Sheet1", "Sheet2", "Orders"], sheetNames);
+    }
+
+    [Fact]
     public void Load_InfersNumberColumn_EvenWhenStoredAsText()
     {
         WriteWorkbook(sheet =>

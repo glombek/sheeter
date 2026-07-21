@@ -19,6 +19,13 @@ public static class ExcelDataSourceLoader
         return Load(worksheet, filePath, sheetName, sourceName);
     }
 
+    /// <summary>Lists sheet names in a workbook, for populating a sheet picker before loading.</summary>
+    public static IReadOnlyList<string> GetSheetNames(string filePath)
+    {
+        using var workbook = new XLWorkbook(filePath);
+        return workbook.Worksheets.Select(w => w.Name).ToList();
+    }
+
     internal static DataSource Load(IXLWorksheet worksheet, string filePath, string sheetName, string sourceName)
     {
         var usedRange = worksheet.RangeUsed();

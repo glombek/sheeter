@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="Sheeter.App/Sheeter.App.csproj" />
   <Project Path="Sheeter.Core.Tests/Sheeter.Core.Tests.csproj" />
   <Project Path="Sheeter.Core/Sheeter.Core.csproj" />
 </Solution>

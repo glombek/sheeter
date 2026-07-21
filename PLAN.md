@@ -137,7 +137,7 @@ Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an
 |---|---|---|
 | 1 | Core: Excel loading, join engine, filter engine + unit tests (no UI) | Done |
 | 2 | Core: `IMergeAction` abstraction, `ITemplateRenderer`, project JSON serialization | Done |
-| 3 | Core + App: Email action end-to-end (config → render → `.eml`) wired to WPF Data Sources/Join/Filter tabs | Not started |
+| 3 | Core + App: Email action end-to-end (config → render → `.eml`) wired to WPF Data Sources/Join/Filter tabs | Done |
 | 4 | WPF: Actions tab (add/remove/configure), Filter builder polish | Not started |
 | 5 | Webhook action (Core + config UI) | Not started |
 | 6 | Spreadsheet export action (Core + config UI) | Not started |
@@ -149,6 +149,18 @@ Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an
 - The `{ "typeId": ..., "config": {...} }` shape from the saved-project example below is implemented literally as `ActionEntry` (`TypeId` + `ActionConfig Config`), serialized via a custom `ActionEntryJsonConverter` that resolves `config`'s CLR type from the `ActionRegistry` at read time — new action types don't need compile-time JSON attributes to round-trip.
 - Project persistence uses separate `*Definition` DTOs (`DataSourceDefinition`, `JoinNodeDefinition`/`JoinSourceDefinition`) rather than serializing the runtime `DataSource`/`JoinNode` graph directly, since those embed the fully loaded row data — a saved project stores only file/sheet references (re-read from the workbook on open) plus the join tree by data source name.
 - Scriban is pinned to the latest release (7.2.5 as of this writing), not an older 5.x line — `dotnet build` flagged multiple known CVEs against Scriban 5.10.0. Bump deliberately and re-check `dotnet build` output for `NU190x` warnings when touching this dependency.
+
+### Phase 3 implementation notes
+
+- `EmailActionConfig`/`EmailMergeAction`/`EmlWriter` live under `Sheeter.Core/Actions/Email/`, following the `FakeMergeAction` registration pattern exactly (a `RegisteredTypeId` const, a plain-data config, a factory registered into an `ActionRegistry`). MimeKit 4.17.0 was added to `Sheeter.Core` for `.eml` generation — `EmlWriter` only ever writes to disk, never sends.
+- `EmailActionConfig.ToField` names the merged column holding each row's recipient address (looked up at run time via `MergedRow`'s indexer); subject/body are independent Scriban templates rendered per row through the shared `ITemplateRenderer`. A missing/blank To-field value or a template/render failure is recorded as a per-row `ActionRowFailure` — it does not abort the rest of the batch.
+- `Sheeter.App` (WPF, `net8.0-windows`, CommunityToolkit.Mvvm) was scaffolded for the first time this phase. `App.xaml.cs` is the composition point: it builds one `ActionRegistry` and registers `EmailMergeAction` against it, then constructs `MainViewModel` and shows `MainWindow`. The four PLAN.md UI-flow tabs (Data Sources, Join, Filter, "Email Action" standing in for the future Actions tab) are each a `UserControl` + view model pair under `Views/`/`ViewModels/`, wired as a straight-line pipeline: `DataSourcesViewModel.Sources` → `JoinViewModel` (reads the sources, produces a `MergeResult`) → `FilterViewModel` (reads the join's `MergeResult`, produces a filtered `MergeResult`) → `EmailActionViewModel` (reads the filtered result, runs the registered email action).
+- **Known phase-3 simplifications, deliberately deferred, not accidental:**
+  - The Join tab only builds a single pairwise `JoinNode` between two selected sources. `JoinNode`/`JoinSource` already support chaining (nested joins), but a tree-building UI is out of scope until it's needed — `JoinViewModel.PreviewJoin` would need to build a `JoinSource.From(JoinNode)` for a 3+-source tree.
+  - `JoinViewModel.GetEffectiveMergeResult()` passes a single loaded data source straight through to the Filter tab (no join required) when only one source is loaded, so the app is usable end-to-end without forcing a two-source join.
+  - The Filter tab builds one flat `FilterGroup` (all conditions combined with a single AND/OR, no nested groups) — nested filter-group UI is explicitly phase 4 ("Filter builder polish" in the milestones table above), even though `FilterGroup`/`FilterCondition` already support nesting.
+  - The "Email Action" tab is a single fixed panel, not the add/remove/configure Actions tab described in the UI flow — that's phase 4's "WPF: Actions tab" milestone. `ActionRegistry`/`ActionEntry` already support multiple configured actions; the UI to manage a list of them doesn't exist yet.
+  - Column-type override (mentioned in the Data Sources tab UI flow) isn't wired into the UI yet — `ColumnInfo.Type` is settable and `DataSourceEntry` exposes the loaded `DataSource`, so this is additive when it's prioritized.
 
 ## Key risks to flag now
 

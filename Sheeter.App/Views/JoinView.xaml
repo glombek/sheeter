@@ -1,0 +1,68 @@
+<UserControl x:Class="Sheeter.App.Views.JoinView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
+             d:DesignHeight="600" d:DesignWidth="1000">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <GroupBox Grid.Column="0" Header="Left source" Margin="0,0,4,0">
+                <StackPanel Margin="4">
+                    <ComboBox ItemsSource="{Binding AvailableSources}" DisplayMemberPath="Name"
+                              SelectedItem="{Binding LeftSource}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding LeftSource.DataSource.Columns}" DisplayMemberPath="Name"
+                              SelectedValuePath="Name" SelectedValue="{Binding LeftKeyField}" />
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Grid.Column="1" Header="Right source" Margin="4,0,4,0">
+                <StackPanel Margin="4">
+                    <ComboBox ItemsSource="{Binding AvailableSources}" DisplayMemberPath="Name"
+                              SelectedItem="{Binding RightSource}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding RightSource.DataSource.Columns}" DisplayMemberPath="Name"
+                              SelectedValuePath="Name" SelectedValue="{Binding RightKeyField}" />
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Grid.Column="2" Header="Options" Margin="4,0,4,0">
+                <StackPanel Margin="4">
+                    <ComboBox ItemsSource="{Binding JoinTypes}" SelectedItem="{Binding JoinType}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding DuplicateKeyModes}" SelectedItem="{Binding DuplicateKeyMode}" />
+                </StackPanel>
+            </GroupBox>
+
+            <Button Grid.Column="3" Content="Preview Join" Command="{Binding PreviewJoinCommand}"
+                    VerticalAlignment="Bottom" Padding="10,6" Margin="4,0,0,0" />
+        </Grid>
+
+        <TextBlock Grid.Row="1" Text="{Binding Error}" Foreground="Red" Margin="0,8,0,0" TextWrapping="Wrap" />
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+            <TextBlock Text="{Binding Stats.LeftRowCount, StringFormat='Left rows: {0}'}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding Stats.RightRowCount, StringFormat='Right rows: {0}'}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding Stats.MatchedRowCount, StringFormat='Matched: {0}'}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding Stats.LeftUnmatchedRowCount, StringFormat='Left unmatched: {0}'}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding Stats.RightUnmatchedRowCount, StringFormat='Right unmatched: {0}'}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding Stats.DuplicateRightKeyGroupCount, StringFormat='Duplicate right keys: {0}'}" />
+        </StackPanel>
+
+        <GroupBox Grid.Row="3" Header="Preview" Margin="0,8,0,0">
+            <DataGrid ItemsSource="{Binding PreviewTable}" AutoGenerateColumns="True" IsReadOnly="True" />
+        </GroupBox>
+    </Grid>
+</UserControl>

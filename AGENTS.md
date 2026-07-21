@@ -35,7 +35,7 @@ Run `dotnet test` after any change to `Sheeter.Core` — join/filter/action logi
 
 ## Current state
 
-Phase 1 (Excel loading, join engine, filter engine) and Phase 2 (`IMergeAction` abstraction, `ITemplateRenderer`, project JSON serialization) are done — see `PLAN.md` milestones table. No built-in action (Email/Webhook/Export) exists yet; that starts at Phase 3. `Sheeter.App` (WPF) hasn't been scaffolded yet either.
+Phases 1–3 are done — see `PLAN.md` milestones table. `Sheeter.App` (WPF, CommunityToolkit.Mvvm) is scaffolded with Data Sources/Join/Filter tabs and a single Email Action panel wired into a straight-line pipeline (`DataSourcesViewModel → JoinViewModel → FilterViewModel → EmailActionViewModel`). The email action (`Sheeter.Core/Actions/Email/`, MimeKit-backed) is the only built-in action so far; Webhook and Spreadsheet export start at Phases 5–6. See "Phase 3 implementation notes" in `PLAN.md` for the deliberate phase-3 simplifications (single pairwise join, flat filter group, one fixed action panel instead of an Actions tab) that phases 4+ build on.
 
 ## Architectural invariants — do not violate
 
