@@ -107,4 +107,53 @@ public partial class FilterViewModel : ObservableObject
             Error = ex.Message;
         }
     }
+
+    /// <summary>Captures the current flat condition list, or <c>null</c> when there's nothing
+    /// configured — matches this tab's current single-flat-group scope (no nested groups yet).</summary>
+    public FilterGroup? BuildFilterGroup()
+    {
+        if (Conditions.Count == 0)
+        {
+            return null;
+        }
+
+        return new FilterGroup
+        {
+            Combinator = Combinator,
+            Conditions = Conditions
+                .Select(c => new FilterCondition { Field = c.Field, Operator = c.Operator, Value = c.Value })
+                .ToList(),
+        };
+    }
+
+    /// <summary>Rehydrates the Filter tab from a saved project and re-applies it immediately.
+    /// Only the top-level conditions load — nested <see cref="FilterGroup.Groups"/> aren't shown
+    /// by this version of the tab, which is surfaced as a non-fatal note rather than dropped silently.</summary>
+    public void LoadFrom(FilterGroup? group)
+    {
+        if (group is null)
+        {
+            return;
+        }
+
+        Conditions.Clear();
+        foreach (var condition in group.Conditions)
+        {
+            Conditions.Add(new FilterConditionEntry
+            {
+                Field = condition.Field,
+                Operator = condition.Operator,
+                Value = condition.Value,
+            });
+        }
+
+        Combinator = group.Combinator;
+
+        ApplyFilter();
+
+        if (group.Groups.Count > 0)
+        {
+            Error = "Nested filter groups from this project aren't shown by this version of the Filter tab — only the top-level conditions were loaded.";
+        }
+    }
 }

@@ -1,0 +1,156 @@
+using Sheeter.App.Tests.TestSupport;
+using Sheeter.App.ViewModels;
+using Sheeter.Core.Joining;
+using Sheeter.Core.Projects;
+using Xunit;
+
+namespace Sheeter.App.Tests.ViewModels;
+
+public class JoinViewModelTests
+{
+    private static (DataSourcesViewModel dataSources, JoinViewModel join, WorkbookFile customers, WorkbookFile orders)
+        CreateWithTwoLoadedSources()
+    {
+        var customers = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Id";
+            sheet.Cell(1, 2).Value = "Name";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = "Alice";
+            sheet.Cell(3, 1).Value = 2;
+            sheet.Cell(3, 2).Value = "Bob";
+        });
+        var orders = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "CustomerId";
+            sheet.Cell(1, 2).Value = "Status";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = "Shipped";
+        });
+
+        var dataSources = new DataSourcesViewModel();
+        dataSources.AddDataSource(customers.Path);
+        dataSources.Sources[0].Name = "customers";
+        dataSources.AddDataSource(orders.Path);
+        dataSources.Sources[1].Name = "orders";
+
+        return (dataSources, new JoinViewModel(dataSources), customers, orders);
+    }
+
+    [Fact]
+    public void BuildDefinition_ReturnsNull_WhenSourcesNotBothSelected()
+    {
+        var (_, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            Assert.Null(join.BuildDefinition());
+        }
+    }
+
+    [Fact]
+    public void BuildDefinition_QualifiesKeyFieldsWithSourceNames()
+    {
+        var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            join.LeftSource = dataSources.Sources[0];
+            join.RightSource = dataSources.Sources[1];
+            join.LeftKeyField = "Id";
+            join.RightKeyField = "CustomerId";
+            join.JoinType = JoinType.Inner;
+            join.DuplicateKeyMode = DuplicateKeyMode.Error;
+
+            var definition = join.BuildDefinition();
+
+            Assert.NotNull(definition);
+            var left = Assert.IsType<DataSourceRefJoinSourceDefinition>(definition!.Left);
+            var right = Assert.IsType<DataSourceRefJoinSourceDefinition>(definition.Right);
+            Assert.Equal("customers", left.SourceName);
+            Assert.Equal("orders", right.SourceName);
+            Assert.Equal("customers.Id", definition.LeftKeyField);
+            Assert.Equal("orders.CustomerId", definition.RightKeyField);
+            Assert.Equal(JoinType.Inner, definition.JoinType);
+            Assert.Equal(DuplicateKeyMode.Error, definition.DuplicateKeyMode);
+        }
+    }
+
+    [Fact]
+    public void LoadFrom_ResolvesSourcesUnqualifiesKeyFieldsAndRunsThePreview()
+    {
+        var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            var definition = new JoinNodeDefinition
+            {
+                Left = new DataSourceRefJoinSourceDefinition { SourceName = "customers" },
+                Right = new DataSourceRefJoinSourceDefinition { SourceName = "orders" },
+                LeftKeyField = "customers.Id",
+                RightKeyField = "orders.CustomerId",
+                JoinType = JoinType.Inner,
+                DuplicateKeyMode = DuplicateKeyMode.RowMultiplication,
+            };
+
+            join.LoadFrom(definition);
+
+            Assert.Same(dataSources.Sources[0], join.LeftSource);
+            Assert.Same(dataSources.Sources[1], join.RightSource);
+            Assert.Equal("Id", join.LeftKeyField);
+            Assert.Equal("CustomerId", join.RightKeyField);
+            Assert.Null(join.Error);
+            Assert.NotNull(join.Result);
+            Assert.Equal(1, join.Stats!.MatchedRowCount);
+        }
+    }
+
+    [Fact]
+    public void LoadFrom_NullDefinition_IsNoOp()
+    {
+        var (_, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            join.LoadFrom(null);
+
+            Assert.Null(join.LeftSource);
+            Assert.Null(join.RightSource);
+            Assert.Null(join.Error);
+        }
+    }
+
+    [Fact]
+    public void LoadFrom_NestedJoinTree_SetsErrorInsteadOfThrowing()
+    {
+        var (_, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            var nested = new JoinNodeDefinition
+            {
+                Left = new NestedJoinSourceDefinition
+                {
+                    Node = new JoinNodeDefinition
+                    {
+                        Left = new DataSourceRefJoinSourceDefinition { SourceName = "customers" },
+                        Right = new DataSourceRefJoinSourceDefinition { SourceName = "orders" },
+                        LeftKeyField = "customers.Id",
+                        RightKeyField = "orders.CustomerId",
+                        JoinType = JoinType.Inner,
+                    },
+                },
+                Right = new DataSourceRefJoinSourceDefinition { SourceName = "orders" },
+                LeftKeyField = "customers.Id",
+                RightKeyField = "orders.CustomerId",
+                JoinType = JoinType.Inner,
+            };
+
+            join.LoadFrom(nested);
+
+            Assert.NotNull(join.Error);
+            Assert.Null(join.LeftSource);
+            Assert.Null(join.Result);
+        }
+    }
+}

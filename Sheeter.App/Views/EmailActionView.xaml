@@ -21,7 +21,11 @@
             </DockPanel>
             <TextBox Text="{Binding BodyTemplate, UpdateSourceTrigger=PropertyChanged}"
                      AcceptsReturn="True" TextWrapping="Wrap" Height="220"
-                     VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Margin="0,2,0,8" />
+                     VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Margin="0,2,0,4" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <Button Content="Save Template As..." Command="{Binding SaveBodyTemplateCommand}" Padding="6,4" Margin="0,0,8,0" />
+                <Button Content="Load Template..." Command="{Binding LoadBodyTemplateCommand}" Padding="6,4" />
+            </StackPanel>
 
             <TextBlock Text="To field (merged column holding the recipient address)" FontWeight="Bold" />
             <ComboBox ItemsSource="{Binding AvailableFields}" SelectedItem="{Binding ToField}" Margin="0,2,0,8" />

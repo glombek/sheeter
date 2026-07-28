@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Sheeter.App.Models;
 using Sheeter.Core.Joining;
 using Sheeter.Core.Model;
+using Sheeter.Core.Projects;
 
 namespace Sheeter.App.ViewModels;
 
@@ -114,5 +115,60 @@ public partial class JoinViewModel : ObservableObject
         {
             Error = ex.Message;
         }
+    }
+
+    /// <summary>Captures the current pairwise join configuration, or <c>null</c> when there's
+    /// nothing to save (fewer than two sources selected — the single-source passthrough case).</summary>
+    public JoinNodeDefinition? BuildDefinition()
+    {
+        if (LeftSource?.DataSource is null || RightSource?.DataSource is null
+            || string.IsNullOrWhiteSpace(LeftKeyField) || string.IsNullOrWhiteSpace(RightKeyField))
+        {
+            return null;
+        }
+
+        return new JoinNodeDefinition
+        {
+            Left = new DataSourceRefJoinSourceDefinition { SourceName = LeftSource.DataSource.Name },
+            Right = new DataSourceRefJoinSourceDefinition { SourceName = RightSource.DataSource.Name },
+            LeftKeyField = $"{LeftSource.DataSource.Name}.{LeftKeyField}",
+            RightKeyField = $"{RightSource.DataSource.Name}.{RightKeyField}",
+            JoinType = JoinType,
+            DuplicateKeyMode = DuplicateKeyMode,
+        };
+    }
+
+    /// <summary>Rehydrates the Join tab from a saved project and immediately re-runs the join so
+    /// downstream tabs (Filter) see the result without a manual "Preview" click.</summary>
+    public void LoadFrom(JoinNodeDefinition? definition)
+    {
+        if (definition is null)
+        {
+            return;
+        }
+
+        if (definition.Left is not DataSourceRefJoinSourceDefinition left
+            || definition.Right is not DataSourceRefJoinSourceDefinition right)
+        {
+            Error = "Nested joins aren't supported by this version of the Join tab yet — only the top-level pairwise join can be loaded.";
+            return;
+        }
+
+        LeftSource = AvailableSources.FirstOrDefault(s => s.DataSource?.Name == left.SourceName);
+        RightSource = AvailableSources.FirstOrDefault(s => s.DataSource?.Name == right.SourceName);
+        LeftKeyField = StripSourcePrefix(definition.LeftKeyField, left.SourceName);
+        RightKeyField = StripSourcePrefix(definition.RightKeyField, right.SourceName);
+        JoinType = definition.JoinType;
+        DuplicateKeyMode = definition.DuplicateKeyMode;
+
+        PreviewJoin();
+    }
+
+    private static string StripSourcePrefix(string qualifiedField, string sourceName)
+    {
+        var prefix = $"{sourceName}.";
+        return qualifiedField.StartsWith(prefix, StringComparison.Ordinal)
+            ? qualifiedField[prefix.Length..]
+            : qualifiedField;
     }
 }

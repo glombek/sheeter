@@ -138,10 +138,11 @@ Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an
 | 1 | Core: Excel loading, join engine, filter engine + unit tests (no UI) | Done |
 | 2 | Core: `IMergeAction` abstraction, `ITemplateRenderer`, project JSON serialization | Done |
 | 3 | Core + App: Email action end-to-end (config → render → `.eml`) wired to WPF Data Sources/Join/Filter tabs | Done |
-| 4 | WPF: Actions tab (add/remove/configure), Filter builder polish | Not started |
-| 5 | Webhook action (Core + config UI) | Not started |
-| 6 | Spreadsheet export action (Core + config UI) | Not started |
-| 7 | Save/load project & template files end-to-end, error surfacing, polish | Not started |
+| 4 | Save/load project (`.sheeter.json`) & template files end-to-end | Done |
+| 5 | WPF: Actions tab (add/remove/configure), Filter builder polish | Not started |
+| 6 | Webhook action (Core + config UI) | Not started |
+| 7 | Spreadsheet export action (Core + config UI) | Not started |
+| 8 | Error surfacing, polish | Not started |
 
 ### Phase 2 implementation notes
 
@@ -161,6 +162,18 @@ Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an
   - The Filter tab builds one flat `FilterGroup` (all conditions combined with a single AND/OR, no nested groups) — nested filter-group UI is explicitly phase 4 ("Filter builder polish" in the milestones table above), even though `FilterGroup`/`FilterCondition` already support nesting.
   - The "Email Action" tab is a single fixed panel, not the add/remove/configure Actions tab described in the UI flow — that's phase 4's "WPF: Actions tab" milestone. `ActionRegistry`/`ActionEntry` already support multiple configured actions; the UI to manage a list of them doesn't exist yet.
   - Column-type override (mentioned in the Data Sources tab UI flow) isn't wired into the UI yet — `ColumnInfo.Type` is settable and `DataSourceEntry` exposes the loaded `DataSource`, so this is additive when it's prioritized.
+
+### Phase 4 implementation notes
+
+- No `Sheeter.Core` changes were needed — `SheeterProject`/`ProjectSerializer`/`DataSourceDefinition`/`JoinNodeDefinition`/`ActionEntry` already covered the full round trip (see Phase 2 notes above); this phase was purely wiring `Sheeter.App` up to them.
+- Each pipeline-stage view model (`DataSourcesViewModel`, `JoinViewModel`, `FilterViewModel`, `EmailActionViewModel`) grew a `Build*()` method (state → Core definition, `null`/empty when there's nothing configured) and a `LoadFrom(...)` method (Core definition → state, re-running that stage's existing preview/apply logic so downstream tabs immediately see the result). `MainViewModel.OpenProjectCommand` calls them in pipeline order (`DataSources → Join → Filter → EmailAction`) since each stage's `LoadFrom` depends on the previous stage already being populated.
+- Save/load carries forward the exact simplifications noted under "Phase 3 implementation notes": `JoinViewModel.BuildDefinition`/`LoadFrom` only handle a single pairwise join (`DataSourceRefJoinSourceDefinition` on both sides) — loading a project with a nested `JoinNodeDefinition` tree sets `JoinViewModel.Error` and stops rather than throwing. `FilterViewModel.LoadFrom` only loads top-level `FilterGroup.Conditions`; a project with nested `Groups` loads the flat conditions and sets a non-fatal `Error` note rather than silently dropping them.
+- `JoinNodeDefinition.LeftKeyField`/`RightKeyField` are fully-qualified (`"SourceName.Field"`), but `JoinViewModel.LeftKeyField`/`RightKeyField` bind to unqualified column names (see `JoinView.xaml`'s `ComboBox` over `LeftSource.DataSource.Columns`) — `BuildDefinition`/`LoadFrom` qualify/strip the source-name prefix at the boundary rather than changing what the Join tab's combo boxes bind to.
+- `DataSourcesViewModel.BuildDefinitions()` saves every loaded column's current `ColumnInfo.Type` as a `ColumnTypeOverrides` entry (not just ones the user explicitly overrode) — harmless today since there's no override UI yet, and it's the same hook Phase 3's notes already flagged as "additive when it's prioritized."
+- Templates: rather than inventing a new serialization format, "Save Template As"/"Load Template" on the Email tab (`EmailActionViewModel.SaveBodyTemplateCommand`/`LoadBodyTemplateCommand`) read/write the body template as plain text — `.scriban-html` or `.scriban-md` depending on `BodyFormat` — since a Scriban template is already just text with no wrapper needed. Subject wasn't given its own file round-trip (one-liner, not worth it).
+- Whole-project failures (bad file, unknown action typeId, malformed JSON) surface via a new `MainViewModel.Error` bound in a `TextBlock` under the new `Menu` in `MainWindow.xaml` — there wasn't an existing app-level error surface to reuse, and per-tab `Error` properties don't fit a "the whole project failed to open" case. Making all error surfacing consistent/prettier is explicitly deferred to Phase 8.
+- `App.xaml.cs` accepts command-line args so a project or spreadsheets can be opened without a file dialog: a `.sheeter.json` path opens that project (`MainViewModel.OpenProjectFromFile`); any other paths are added as data sources in order (`DataSourcesViewModel.AddDataSource(string filePath)`). `SaveProject`/`OpenProject` commands and `AddDataSource()` were each split into a dialog-driving wrapper plus a path-taking method so both the UI and startup args share one code path. This exists mainly so this app can be driven/tested without native OS file-picker automation (see `AGENTS.md`'s "Verifying WPF changes" section on why that's unreliable here), but it's also a real feature — double-click a `.sheeter.json` or drag a batch of workbooks onto the exe.
+- A new `Sheeter.App.Tests` project (xUnit, `net8.0-windows`, added to `Sheeter.slnx`) covers the `Build*()`/`LoadFrom()` methods on every pipeline-stage view model plus `MainViewModel.SaveProjectToFile`/`OpenProjectFromFile`, using real temp `.xlsx` fixtures (`TestSupport/WorkbookFile.cs`) rather than mocking `DataSourcesViewModel`'s Excel loading — the dialog-driving `[RelayCommand]` methods themselves (`AddDataSource()`, `SaveProject()`, etc.) are intentionally not covered, since they only wrap a `Microsoft.Win32` dialog around the now-tested path-taking methods.
 
 ## Key risks to flag now
 

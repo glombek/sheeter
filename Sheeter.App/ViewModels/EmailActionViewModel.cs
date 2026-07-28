@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
@@ -99,6 +100,63 @@ public partial class EmailActionViewModel : ObservableObject
         }
     }
 
+    private EmailActionConfig BuildConfig() => new()
+    {
+        SubjectTemplate = SubjectTemplate,
+        BodyTemplate = BodyTemplate,
+        BodyFormat = BodyFormat,
+        ToField = ToField ?? string.Empty,
+        FromAddress = FromAddress,
+        FromName = string.IsNullOrWhiteSpace(FromName) ? null : FromName,
+        OutputDirectory = OutputDirectory,
+    };
+
+    /// <summary>Captures the current Email tab config for saving into a project — always
+    /// returns one entry; in-progress/incomplete config round-trips fine since validation only
+    /// matters at <see cref="Generate"/> time.</summary>
+    public IReadOnlyList<ActionEntry> BuildActionEntries() =>
+        [new ActionEntry { TypeId = EmailMergeAction.RegisteredTypeId, Config = BuildConfig() }];
+
+    /// <summary>Rehydrates the Email tab from a saved project's first <see cref="EmailActionConfig"/>
+    /// entry, if any — other action types are ignored since this tab only edits Email.</summary>
+    public void LoadFrom(IReadOnlyList<ActionEntry> entries)
+    {
+        var emailConfig = entries.Select(e => e.Config).OfType<EmailActionConfig>().FirstOrDefault();
+        if (emailConfig is null)
+        {
+            return;
+        }
+
+        SubjectTemplate = emailConfig.SubjectTemplate;
+        BodyTemplate = emailConfig.BodyTemplate;
+        BodyFormat = emailConfig.BodyFormat;
+        ToField = emailConfig.ToField;
+        FromAddress = emailConfig.FromAddress;
+        FromName = emailConfig.FromName;
+        OutputDirectory = emailConfig.OutputDirectory;
+    }
+
+    [RelayCommand]
+    private void SaveBodyTemplate()
+    {
+        var extension = BodyFormat == EmailBodyFormat.Html ? "scriban-html" : "scriban-md";
+        var dialog = new SaveFileDialog { Filter = $"Scriban Template (*.{extension})|*.{extension}" };
+        if (dialog.ShowDialog() == true)
+        {
+            File.WriteAllText(dialog.FileName, BodyTemplate);
+        }
+    }
+
+    [RelayCommand]
+    private void LoadBodyTemplate()
+    {
+        var dialog = new OpenFileDialog { Filter = "Scriban Template (*.scriban-html;*.scriban-md)|*.scriban-html;*.scriban-md|All Files (*.*)|*.*" };
+        if (dialog.ShowDialog() == true)
+        {
+            BodyTemplate = File.ReadAllText(dialog.FileName);
+        }
+    }
+
     [RelayCommand]
     private void BrowseOutputDirectory()
     {
@@ -140,20 +198,7 @@ public partial class EmailActionViewModel : ObservableObject
             return;
         }
 
-        var entry = new ActionEntry
-        {
-            TypeId = EmailMergeAction.RegisteredTypeId,
-            Config = new EmailActionConfig
-            {
-                SubjectTemplate = SubjectTemplate,
-                BodyTemplate = BodyTemplate,
-                BodyFormat = BodyFormat,
-                ToField = ToField,
-                FromAddress = FromAddress,
-                FromName = string.IsNullOrWhiteSpace(FromName) ? null : FromName,
-                OutputDirectory = OutputDirectory,
-            },
-        };
+        var entry = new ActionEntry { TypeId = EmailMergeAction.RegisteredTypeId, Config = BuildConfig() };
 
         var action = _actionRegistry.CreateAction(entry);
         var ctx = new ActionRunContext { TemplateRenderer = _templateRenderer, OutputDirectory = OutputDirectory };

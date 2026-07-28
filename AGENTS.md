@@ -20,22 +20,23 @@ Sheeter.slnx
  │   │                      #   Webhook/Export don't exist yet (Phases 5–6).
  │   └─ Projects/           # SheeterProject, ProjectSerializer
  ├─ Sheeter.App             # WPF: Views, ViewModels (MVVM via CommunityToolkit.Mvvm)
- └─ Sheeter.Core.Tests      # xUnit
+ ├─ Sheeter.Core.Tests      # xUnit — Sheeter.Core only
+ └─ Sheeter.App.Tests       # xUnit, net8.0-windows — ViewModel logic (Build*/LoadFrom, no dialogs/rendering)
 ```
 
 ## Build / test commands
 
 ```
 dotnet build Sheeter.slnx
-dotnet test Sheeter.Core.Tests/Sheeter.Core.Tests.csproj
+dotnet test Sheeter.slnx
 dotnet run --project Sheeter.App/Sheeter.App.csproj
 ```
 
-Run `dotnet test` after any change to `Sheeter.Core` — join/filter/action/templating logic is the part most likely to have subtle edge-case bugs and is fully unit-testable without touching WPF.
+Run `dotnet test` after any change to `Sheeter.Core` or `Sheeter.App` view models — join/filter/action/templating logic (`Sheeter.Core.Tests`) and the save/load `Build*()`/`LoadFrom()` methods on each pipeline-stage view model (`Sheeter.App.Tests`) are both fully unit-testable without touching a live WPF window. `Sheeter.App.Tests` targets `net8.0-windows` (same as `Sheeter.App`) since it references WPF-adjacent types, but its tests never open a window or a dialog — they exercise `DataSourcesViewModel`/`JoinViewModel`/`FilterViewModel`/`EmailActionViewModel`/`MainViewModel` directly against real temp `.xlsx` fixtures built with ClosedXML (`Sheeter.App.Tests/TestSupport/WorkbookFile.cs`, mirroring the temp-file convention in `Sheeter.Core.Tests/DataSources/ExcelDataSourceLoaderTests.cs`). A live UI check (see "Verifying WPF changes" below) is still required for anything these tests can't reach — actual dialog wiring, bindings, and rendering.
 
 ## Current state
 
-Phases 1–3 are done — see `PLAN.md` milestones table. `Sheeter.App` has Data Sources, Join, Filter, and Email Action tabs wired into a straight-line pipeline (`DataSourcesViewModel → JoinViewModel → FilterViewModel → EmailActionViewModel`), composing one `ActionRegistry` at startup in `App.xaml.cs`. Email is the only built-in action so far and supports both HTML and Markdown body templates (`EmailActionConfig.BodyFormat`, converted via Markdig). See "Phase 3 implementation notes" in `PLAN.md` for the deliberate simplifications (single pairwise join, flat filter group, one fixed action panel instead of an Actions tab) that phases 4+ build on.
+Phases 1–4 are done — see `PLAN.md` milestones table. `Sheeter.App` has Data Sources, Join, Filter, and Email Action tabs wired into a straight-line pipeline (`DataSourcesViewModel → JoinViewModel → FilterViewModel → EmailActionViewModel`), composing one `ActionRegistry` at startup in `App.xaml.cs`. Email is the only built-in action so far and supports both HTML and Markdown body templates (`EmailActionConfig.BodyFormat`, converted via Markdig). `MainViewModel` now has Save/Open Project commands (Project menu in `MainWindow.xaml`) that round-trip the whole pipeline through `ProjectSerializer`/`SheeterProject`, and the Email tab has independent Save/Load Body Template commands (plain-text `.scriban-html`/`.scriban-md` files). See "Phase 3 implementation notes" and "Phase 4 implementation notes" in `PLAN.md` for the deliberate simplifications (single pairwise join, flat filter group, one fixed action panel instead of an Actions tab) that phases 5+ build on — Phase 4's save/load carries the same single-pairwise-join and flat-filter-group limitations into what can round-trip.
 
 ## Architectural invariants — do not violate
 
@@ -68,4 +69,4 @@ Phases 1–3 are done — see `PLAN.md` milestones table. `Sheeter.App` has Data
 
 `dotnet test` covers `Sheeter.Core` but proves nothing about the UI. For `Sheeter.App` changes, build and actually launch the app (`dotnet run --project Sheeter.App`), then confirm the change live — don't rely on "it compiles" as evidence a binding or command wiring works.
 
-This environment can drive most of that itself: invoke buttons/tabs via `UIAutomationClient`, and capture the running window with `PrintWindow` (a plain screen-region screenshot misses it — the window can render on a virtual desktop with negative screen coordinates that a naive full-screen capture won't include). What it can't reliably automate is native OS dialogs (the Open File / Save Folder pickers) — when a change needs one, ask the user to pick the file/folder or otherwise complete the dialog, then continue driving the rest of the flow. Several real bugs in this app (stale join column names after a rename, empty Filter/Email field pickers, the join-preview blank-cell bug) were only caught this way, not by compiling or by reasoning about the binding in isolation — treat a live check as required before calling a UI fix done, not optional polish.
+This environment can drive most of that itself: invoke buttons/tabs via `UIAutomationClient`, and capture the running window with `PrintWindow` (a plain screen-region screenshot misses it — the window can render on a virtual desktop with negative screen coordinates that a naive full-screen capture won't include). What it can't reliably automate is native OS dialogs (the Open File / Save File / Save Folder pickers) — when a change needs one, **stop and ask the user to pick the file/folder or otherwise complete the dialog** rather than spending time hunting for it. Concretely: clicking a button that opens an `OpenFileDialog`/`SaveFileDialog`/`OpenFolderDialog` does not spawn a new top-level window under the app's process the way you'd expect (it doesn't reliably show up via `AutomationElement.RootElement.FindAll` by `ProcessIdProperty`, nor as a separate process with its own `MainWindowTitle`) — repeated attempts to locate/drive it this way have burned time without success. Don't loop trying alternate automation strategies for these dialogs; ask the user directly, then resume driving the rest of the flow once they confirm the dialog is done. Several real bugs in this app (stale join column names after a rename, empty Filter/Email field pickers, the join-preview blank-cell bug) were only caught this way, not by compiling or by reasoning about the binding in isolation — treat a live check as required before calling a UI fix done, not optional polish.
