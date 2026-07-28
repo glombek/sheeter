@@ -16,15 +16,20 @@ public partial class DataSourcesViewModel : ObservableObject
     [ObservableProperty]
     private DataSourceEntry? _selectedSource;
 
+    /// <summary>Directory the "Add Data Source" dialog last picked a file from — there's no
+    /// "current" file to anchor a brand-new source to, so it just remembers the last one picked.</summary>
+    private string? _lastAddedDirectory;
+
     [RelayCommand]
     private void AddDataSource()
     {
-        var dialog = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx" };
+        var dialog = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx", InitialDirectory = _lastAddedDirectory };
         if (dialog.ShowDialog() != true)
         {
             return;
         }
 
+        _lastAddedDirectory = Path.GetDirectoryName(dialog.FileName);
         AddDataSource(dialog.FileName);
     }
 
@@ -79,9 +84,15 @@ public partial class DataSourcesViewModel : ObservableObject
             return;
         }
 
-        var dialog = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx" };
+        var currentDirectory = Path.GetDirectoryName(entry.FilePath);
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            InitialDirectory = string.IsNullOrEmpty(currentDirectory) ? _lastAddedDirectory : currentDirectory,
+        };
         if (dialog.ShowDialog() == true)
         {
+            _lastAddedDirectory = Path.GetDirectoryName(dialog.FileName);
             ReplaceFile(entry, dialog.FileName);
         }
     }

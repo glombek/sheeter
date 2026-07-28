@@ -3,7 +3,7 @@ using Sheeter.Core.Filtering;
 
 namespace Sheeter.Core.Projects;
 
-/// <summary>The full contents of a saved <c>.sheeter.json</c> project file.</summary>
+/// <summary>The full contents of a saved <c>.shtr</c> project file.</summary>
 public sealed class SheeterProject
 {
     public required IReadOnlyList<DataSourceDefinition> DataSources { get; init; }

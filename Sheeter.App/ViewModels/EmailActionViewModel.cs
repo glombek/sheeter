@@ -142,31 +142,50 @@ public partial class EmailActionViewModel : ObservableObject, IActionEditorViewM
 
     void IActionEditorViewModel.LoadFrom(ActionEntry entry) => LoadFrom([entry]);
 
+    /// <summary>Directory the body template was last saved to or loaded from, so the next
+    /// Save/Load dialog opens there instead of always starting at the OS default.</summary>
+    private string? _lastTemplatePath;
+
     [RelayCommand]
     private void SaveBodyTemplate()
     {
         var extension = BodyFormat == EmailBodyFormat.Html ? "scriban-html" : "scriban-md";
-        var dialog = new SaveFileDialog { Filter = $"Scriban Template (*.{extension})|*.{extension}" };
+        var dialog = new SaveFileDialog
+        {
+            Filter = $"Scriban Template (*.{extension})|*.{extension}",
+            InitialDirectory = _lastTemplatePath is not null ? Path.GetDirectoryName(_lastTemplatePath) : null,
+        };
         if (dialog.ShowDialog() == true)
         {
             File.WriteAllText(dialog.FileName, BodyTemplate);
+            _lastTemplatePath = dialog.FileName;
         }
     }
 
     [RelayCommand]
     private void LoadBodyTemplate()
     {
-        var dialog = new OpenFileDialog { Filter = "Scriban Template (*.scriban-html;*.scriban-md)|*.scriban-html;*.scriban-md|All Files (*.*)|*.*" };
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Scriban Template (*.scriban-html;*.scriban-md)|*.scriban-html;*.scriban-md|All Files (*.*)|*.*",
+            InitialDirectory = _lastTemplatePath is not null ? Path.GetDirectoryName(_lastTemplatePath) : null,
+        };
         if (dialog.ShowDialog() == true)
         {
             BodyTemplate = File.ReadAllText(dialog.FileName);
+            _lastTemplatePath = dialog.FileName;
         }
     }
 
     [RelayCommand]
     private void BrowseOutputDirectory()
     {
-        var dialog = new OpenFolderDialog();
+        var dialog = new OpenFolderDialog
+        {
+            InitialDirectory = !string.IsNullOrWhiteSpace(OutputDirectory) && Directory.Exists(OutputDirectory)
+                ? OutputDirectory
+                : null,
+        };
         if (dialog.ShowDialog() == true)
         {
             OutputDirectory = dialog.FolderName;

@@ -8,12 +8,24 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Embedded as a WPF resource too (separate from ApplicationIcon below) so
+         MainWindow.xaml's Icon="Assets/sheeter.ico" can resolve it via pack URI at runtime. -->
+    <Resource Include="Assets\sheeter.ico" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- Explorer's "Open with" picker shows the exe's FileDescription/Product version-resource
+         fields, which default to AssemblyName ("Sheeter.App") when unset — set explicitly so it
+         reads "Sheeter" instead. -->
+    <AssemblyTitle>Sheeter</AssemblyTitle>
+    <Product>Sheeter</Product>
+    <ApplicationIcon>Assets\sheeter.ico</ApplicationIcon>
   </PropertyGroup>
 
 </Project>

@@ -155,6 +155,59 @@ public class JoinViewModelTests
     }
 
     [Fact]
+    public void ReplaceFile_PreservesKeyFieldWhenReplacementStillHasTheColumn()
+    {
+        var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            join.LeftSource = dataSources.Sources[0];
+            join.RightSource = dataSources.Sources[1];
+            join.LeftKeyField = "Id";
+            join.RightKeyField = "CustomerId";
+
+            using var replacementCustomers = new WorkbookFile(sheet =>
+            {
+                sheet.Cell(1, 1).Value = "Id";
+                sheet.Cell(1, 2).Value = "Email";
+                sheet.Cell(2, 1).Value = 3;
+                sheet.Cell(2, 2).Value = "carol@example.com";
+            });
+
+            dataSources.ReplaceFile(dataSources.Sources[0], replacementCustomers.Path);
+
+            Assert.Equal("Id", join.LeftKeyField);
+            Assert.Contains("Id", join.LeftAvailableColumns);
+            Assert.Contains("Email", join.LeftAvailableColumns);
+        }
+    }
+
+    [Fact]
+    public void ReplaceFile_ClearsKeyFieldWhenReplacementNoLongerHasTheColumn()
+    {
+        var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            join.LeftSource = dataSources.Sources[0];
+            join.RightSource = dataSources.Sources[1];
+            join.LeftKeyField = "Id";
+            join.RightKeyField = "CustomerId";
+
+            using var replacementCustomers = new WorkbookFile(sheet =>
+            {
+                sheet.Cell(1, 1).Value = "CustomerNumber";
+                sheet.Cell(2, 1).Value = 3;
+            });
+
+            dataSources.ReplaceFile(dataSources.Sources[0], replacementCustomers.Path);
+
+            Assert.Null(join.LeftKeyField);
+            Assert.Equal(["CustomerNumber"], join.LeftAvailableColumns);
+        }
+    }
+
+    [Fact]
     public void LoadFrom_SourceFailedToLoad_StillSelectsItByNameAndRecoversAfterReplaceFile()
     {
         using var orders = new WorkbookFile(sheet =>

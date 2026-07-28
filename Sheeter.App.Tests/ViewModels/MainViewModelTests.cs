@@ -10,7 +10,7 @@ namespace Sheeter.App.Tests.ViewModels;
 public class MainViewModelTests : IDisposable
 {
     private readonly string _projectPath =
-        Path.Combine(Path.GetTempPath(), $"sheeter-app-test-{Guid.NewGuid():N}.sheeter.json");
+        Path.Combine(Path.GetTempPath(), $"sheeter-app-test-{Guid.NewGuid():N}.shtr");
 
     public void Dispose()
     {
@@ -90,6 +90,30 @@ public class MainViewModelTests : IDisposable
         var reopenedEmailAction = Assert.IsType<EmailActionViewModel>(Assert.Single(reopened.Actions.Items));
         Assert.Equal("Hello", reopenedEmailAction.SubjectTemplate);
         Assert.Equal("customers.Email", reopenedEmailAction.ToField);
+    }
+
+    [Fact]
+    public void SaveProjectToFile_SetsCurrentProjectPathAndSavedMessage()
+    {
+        var mainViewModel = new MainViewModel(CreateRegistry());
+
+        mainViewModel.SaveProjectToFile(_projectPath);
+
+        Assert.Null(mainViewModel.Error);
+        Assert.Equal(_projectPath, mainViewModel.CurrentProjectPath);
+        Assert.Equal("Saved", mainViewModel.SavedMessage);
+    }
+
+    [Fact]
+    public void OpenProjectFromFile_SetsCurrentProjectPath()
+    {
+        new MainViewModel(CreateRegistry()).SaveProjectToFile(_projectPath);
+
+        var reopened = new MainViewModel(CreateRegistry());
+        reopened.OpenProjectFromFile(_projectPath);
+
+        Assert.Null(reopened.Error);
+        Assert.Equal(_projectPath, reopened.CurrentProjectPath);
     }
 
     [Fact]

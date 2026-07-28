@@ -1,0 +1,18 @@
+<Window x:Class="Sheeter.App.FileAssociation.FileAssociationPromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        mc:Ignorable="d"
+        Title="Sheeter" SizeToContent="WidthAndHeight" WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize" ShowInTaskbar="False">
+    <StackPanel Margin="20" MaxWidth="360">
+        <TextBlock TextWrapping="Wrap" Margin="0,0,0,20"
+                   Text="Associate .shtr project files with Sheeter, so double-clicking one in File Explorer opens it here?" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Don't Ask Again" Click="DontAskAgain_Click" Padding="8,4" Margin="0,0,8,0" />
+            <Button Content="Not Now" Click="NotNow_Click" Padding="8,4" Margin="0,0,8,0" />
+            <Button Content="Yes, Associate" Click="Associate_Click" Padding="10,4" IsDefault="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

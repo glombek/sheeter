@@ -25,8 +25,7 @@
                 <StackPanel Margin="4">
                     <ComboBox ItemsSource="{Binding AvailableSources}" DisplayMemberPath="Name"
                               SelectedItem="{Binding LeftSource}" Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding LeftSource.DataSource.Columns}" DisplayMemberPath="Name"
-                              SelectedValuePath="Name" SelectedValue="{Binding LeftKeyField}" />
+                    <ComboBox ItemsSource="{Binding LeftAvailableColumns}" SelectedItem="{Binding LeftKeyField}" />
                 </StackPanel>
             </GroupBox>
 
@@ -34,8 +33,7 @@
                 <StackPanel Margin="4">
                     <ComboBox ItemsSource="{Binding AvailableSources}" DisplayMemberPath="Name"
                               SelectedItem="{Binding RightSource}" Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding RightSource.DataSource.Columns}" DisplayMemberPath="Name"
-                              SelectedValuePath="Name" SelectedValue="{Binding RightKeyField}" />
+                    <ComboBox ItemsSource="{Binding RightAvailableColumns}" SelectedItem="{Binding RightKeyField}" />
                 </StackPanel>
             </GroupBox>
 

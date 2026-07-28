@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -19,6 +20,19 @@ public partial class JoinViewModel : ObservableObject
     private readonly DataSourcesViewModel _dataSourcesViewModel;
 
     public ObservableCollection<DataSourceEntry> AvailableSources => _dataSourcesViewModel.Sources;
+
+    /// <summary>Flat column-name lists for the key-field pickers, kept as the same collection
+    /// instance for the lifetime of this view model and refreshed in place (<see cref="RefreshLeftColumns"/>/
+    /// <see cref="RefreshRightColumns"/>) rather than rebound to a new <c>DataSource.Columns</c>
+    /// instance every reload. Binding a ComboBox's ItemsSource straight to <c>LeftSource.DataSource.Columns</c>
+    /// used to reset <see cref="LeftKeyField"/>/<see cref="RightKeyField"/> to <c>null</c> every time
+    /// that source reloaded (e.g. "Replace..." on the Data Sources tab) — WPF's Selector clears
+    /// SelectedValue whenever ItemsSource is swapped for a different collection instance, and that
+    /// null flows straight back into this two-way-bound property. Refreshing in place here and
+    /// explicitly restoring the field afterward (if the reloaded source still has a column with
+    /// that name) fixes that without fighting WPF's binding timing.</summary>
+    public ObservableCollection<string> LeftAvailableColumns { get; } = [];
+    public ObservableCollection<string> RightAvailableColumns { get; } = [];
 
     public IReadOnlyList<JoinType> JoinTypes { get; } = Enum.GetValues<JoinType>();
     public IReadOnlyList<DuplicateKeyMode> DuplicateKeyModes { get; } = Enum.GetValues<DuplicateKeyMode>();
@@ -55,6 +69,76 @@ public partial class JoinViewModel : ObservableObject
     public JoinViewModel(DataSourcesViewModel dataSourcesViewModel)
     {
         _dataSourcesViewModel = dataSourcesViewModel;
+    }
+
+    partial void OnLeftSourceChanged(DataSourceEntry? oldValue, DataSourceEntry? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnLeftSourceEntryPropertyChanged;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.PropertyChanged += OnLeftSourceEntryPropertyChanged;
+        }
+
+        RefreshLeftColumns();
+    }
+
+    partial void OnRightSourceChanged(DataSourceEntry? oldValue, DataSourceEntry? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnRightSourceEntryPropertyChanged;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.PropertyChanged += OnRightSourceEntryPropertyChanged;
+        }
+
+        RefreshRightColumns();
+    }
+
+    private void OnLeftSourceEntryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DataSourceEntry.DataSource))
+        {
+            RefreshLeftColumns();
+        }
+    }
+
+    private void OnRightSourceEntryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DataSourceEntry.DataSource))
+        {
+            RefreshRightColumns();
+        }
+    }
+
+    private void RefreshLeftColumns()
+    {
+        var preserved = LeftKeyField;
+        LeftAvailableColumns.Clear();
+        foreach (var column in LeftSource?.DataSource?.Columns ?? [])
+        {
+            LeftAvailableColumns.Add(column.Name);
+        }
+
+        LeftKeyField = preserved is not null && LeftAvailableColumns.Contains(preserved) ? preserved : null;
+    }
+
+    private void RefreshRightColumns()
+    {
+        var preserved = RightKeyField;
+        RightAvailableColumns.Clear();
+        foreach (var column in RightSource?.DataSource?.Columns ?? [])
+        {
+            RightAvailableColumns.Add(column.Name);
+        }
+
+        RightKeyField = preserved is not null && RightAvailableColumns.Contains(preserved) ? preserved : null;
     }
 
     /// <summary>The <see cref="MergeResult"/> the Filter tab should operate on: the last computed

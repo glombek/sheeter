@@ -4,7 +4,8 @@ using Sheeter.Core.Actions;
 
 namespace Sheeter.Core.Projects;
 
-/// <summary>Reads/writes a <see cref="SheeterProject"/> to the <c>.sheeter.json</c> format.</summary>
+/// <summary>Reads/writes a <see cref="SheeterProject"/> to the <c>.shtr</c> format (plain JSON text
+/// under a custom extension — see <c>Sheeter.App.FileAssociation.FileAssociationService</c> for why).</summary>
 public static class ProjectSerializer
 {
     public static string Serialize(SheeterProject project, ActionRegistry registry)
