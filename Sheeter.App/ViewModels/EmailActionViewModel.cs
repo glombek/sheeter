@@ -8,11 +8,13 @@ using Sheeter.Core.Templating;
 
 namespace Sheeter.App.ViewModels;
 
-public partial class EmailActionViewModel : ObservableObject
+public partial class EmailActionViewModel : ObservableObject, IActionEditorViewModel
 {
     private readonly FilterViewModel _filterViewModel;
     private readonly ActionRegistry _actionRegistry;
     private readonly ITemplateRenderer _templateRenderer = new ScribanTemplateRenderer();
+
+    public string DisplayName => "Email";
 
     public IReadOnlyList<string> AvailableFields => _filterViewModel.AvailableFields;
     public IReadOnlyList<EmailBodyFormat> BodyFormats { get; } = Enum.GetValues<EmailBodyFormat>();
@@ -135,6 +137,10 @@ public partial class EmailActionViewModel : ObservableObject
         FromName = emailConfig.FromName;
         OutputDirectory = emailConfig.OutputDirectory;
     }
+
+    ActionEntry IActionEditorViewModel.BuildEntry() => BuildActionEntries().Single();
+
+    void IActionEditorViewModel.LoadFrom(ActionEntry entry) => LoadFrom([entry]);
 
     [RelayCommand]
     private void SaveBodyTemplate()

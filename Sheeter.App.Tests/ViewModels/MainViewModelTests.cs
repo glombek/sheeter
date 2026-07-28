@@ -62,16 +62,18 @@ public class MainViewModelTests : IDisposable
         original.Join.LeftKeyField = "Id";
         original.Join.RightKeyField = "CustomerId";
 
-        original.Filter.AddConditionCommand.Execute(null);
-        original.Filter.Conditions[0].Field = "orders.Status";
-        original.Filter.Conditions[0].Value = "Shipped";
+        original.Filter.RootGroup.AddConditionCommand.Execute(null);
+        original.Filter.RootGroup.Conditions[0].Field = "orders.Status";
+        original.Filter.RootGroup.Conditions[0].Value = "Shipped";
         original.Filter.ApplyFilterCommand.Execute(null);
 
-        original.EmailAction.SubjectTemplate = "Hello";
-        original.EmailAction.BodyTemplate = "Body";
-        original.EmailAction.ToField = "customers.Email";
-        original.EmailAction.FromAddress = "from@example.com";
-        original.EmailAction.OutputDirectory = "C:\\out";
+        original.Actions.AddActionCommand.Execute(null);
+        var emailAction = Assert.IsType<EmailActionViewModel>(original.Actions.Items[0]);
+        emailAction.SubjectTemplate = "Hello";
+        emailAction.BodyTemplate = "Body";
+        emailAction.ToField = "customers.Email";
+        emailAction.FromAddress = "from@example.com";
+        emailAction.OutputDirectory = "C:\\out";
 
         original.SaveProjectToFile(_projectPath);
         Assert.Null(original.Error);
@@ -83,10 +85,11 @@ public class MainViewModelTests : IDisposable
         Assert.Equal(2, reopened.DataSources.Sources.Count);
         Assert.NotNull(reopened.Join.Result);
         Assert.Equal(1, reopened.Join.Stats!.MatchedRowCount);
-        Assert.Single(reopened.Filter.Conditions);
+        Assert.Single(reopened.Filter.RootGroup.Conditions);
         Assert.NotNull(reopened.Filter.FilteredResult);
-        Assert.Equal("Hello", reopened.EmailAction.SubjectTemplate);
-        Assert.Equal("customers.Email", reopened.EmailAction.ToField);
+        var reopenedEmailAction = Assert.IsType<EmailActionViewModel>(Assert.Single(reopened.Actions.Items));
+        Assert.Equal("Hello", reopenedEmailAction.SubjectTemplate);
+        Assert.Equal("customers.Email", reopenedEmailAction.ToField);
     }
 
     [Fact]

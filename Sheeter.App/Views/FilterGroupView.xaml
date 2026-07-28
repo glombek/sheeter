@@ -1,0 +1,47 @@
+<UserControl x:Class="Sheeter.App.Views.FilterGroupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:views="clr-namespace:Sheeter.App.Views"
+             mc:Ignorable="d"
+             d:DesignHeight="300" d:DesignWidth="700">
+    <Border BorderBrush="#AAAAAA" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,6" Background="#FAFAFA">
+        <StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                <TextBlock Text="Match" VerticalAlignment="Center" Margin="0,0,4,0" />
+                <ComboBox ItemsSource="{Binding Combinators}" SelectedItem="{Binding Combinator}" Width="70" Margin="0,0,12,0" />
+                <Button Content="Add Condition" Command="{Binding AddConditionCommand}" Padding="6,3" Margin="0,0,4,0" />
+                <Button Content="Add Subgroup" Command="{Binding AddSubgroupCommand}" Padding="6,3" Margin="0,0,4,0" />
+                <Button Content="Remove Group" Command="{Binding RemoveSelfCommand}" Padding="6,3" />
+            </StackPanel>
+
+            <ItemsControl ItemsSource="{Binding Conditions}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <ComboBox Width="180" Margin="0,0,4,0"
+                                      ItemsSource="{Binding DataContext.AvailableFields, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                      SelectedItem="{Binding Field, UpdateSourceTrigger=PropertyChanged}" />
+                            <ComboBox Width="140" Margin="0,0,4,0"
+                                      ItemsSource="{Binding DataContext.Operators, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                      SelectedItem="{Binding Operator, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBox Width="180" Margin="0,0,4,0" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button Content="Remove"
+                                    Command="{Binding DataContext.RemoveConditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <ItemsControl ItemsSource="{Binding Subgroups}" Margin="16,0,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <views:FilterGroupView />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

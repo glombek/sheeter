@@ -11,59 +11,93 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Column="0" Margin="0,0,8,0">
-            <TextBlock Text="Subject template" FontWeight="Bold" />
-            <TextBox Text="{Binding SubjectTemplate, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+        <Grid Grid.Column="0" Margin="0,0,8,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-            <DockPanel Margin="0,0,0,2">
+            <TextBlock Grid.Row="0" Text="Subject template" FontWeight="Bold" />
+            <TextBox Grid.Row="1" Text="{Binding SubjectTemplate, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+
+            <DockPanel Grid.Row="2" Margin="0,0,0,2">
                 <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding BodyFormats}" SelectedItem="{Binding BodyFormat}" Width="100" />
                 <TextBlock Text="Body template (Scriban)" FontWeight="Bold" VerticalAlignment="Center" />
             </DockPanel>
-            <TextBox Text="{Binding BodyTemplate, UpdateSourceTrigger=PropertyChanged}"
-                     AcceptsReturn="True" TextWrapping="Wrap" Height="220"
+            <TextBox Grid.Row="3" Text="{Binding BodyTemplate, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Margin="0,2,0,4" />
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,8">
                 <Button Content="Save Template As..." Command="{Binding SaveBodyTemplateCommand}" Padding="6,4" Margin="0,0,8,0" />
                 <Button Content="Load Template..." Command="{Binding LoadBodyTemplateCommand}" Padding="6,4" />
             </StackPanel>
 
-            <TextBlock Text="To field (merged column holding the recipient address)" FontWeight="Bold" />
-            <ComboBox ItemsSource="{Binding AvailableFields}" SelectedItem="{Binding ToField}" Margin="0,2,0,8" />
+            <TextBlock Grid.Row="5" Text="To field (merged column holding the recipient address)" FontWeight="Bold" />
+            <ComboBox Grid.Row="6" ItemsSource="{Binding AvailableFields}" SelectedItem="{Binding ToField}" Margin="0,2,0,8" />
 
-            <TextBlock Text="From address" FontWeight="Bold" />
-            <TextBox Text="{Binding FromAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+            <TextBlock Grid.Row="7" Text="From address" FontWeight="Bold" />
+            <TextBox Grid.Row="8" Text="{Binding FromAddress, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
 
-            <TextBlock Text="From name (optional)" FontWeight="Bold" />
-            <TextBox Text="{Binding FromName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+            <TextBlock Grid.Row="9" Text="From name (optional)" FontWeight="Bold" />
+            <TextBox Grid.Row="10" Text="{Binding FromName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
 
-            <TextBlock Text="Output folder" FontWeight="Bold" />
-            <DockPanel Margin="0,2,0,8">
-                <Button DockPanel.Dock="Right" Content="Browse..." Command="{Binding BrowseOutputDirectoryCommand}" Margin="4,0,0,0" />
-                <TextBox Text="{Binding OutputDirectory, UpdateSourceTrigger=PropertyChanged}" />
-            </DockPanel>
+            <Grid Grid.Row="11" Margin="0,0,0,8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="Output folder" FontWeight="Bold" />
+                <DockPanel Grid.Row="1" Margin="0,2,0,0">
+                    <Button DockPanel.Dock="Right" Content="Browse..." Command="{Binding BrowseOutputDirectoryCommand}" Margin="4,0,0,0" />
+                    <TextBox Text="{Binding OutputDirectory, UpdateSourceTrigger=PropertyChanged}" />
+                </DockPanel>
+            </Grid>
 
-            <StackPanel Orientation="Horizontal">
+            <StackPanel Grid.Row="12" Orientation="Horizontal">
                 <Button Content="Preview" Command="{Binding PreviewTemplateCommand}" Padding="10,6" Margin="0,0,8,0" />
                 <Button Content="Generate" Command="{Binding GenerateCommand}" Padding="10,6" />
             </StackPanel>
-        </StackPanel>
+        </Grid>
 
-        <StackPanel Grid.Column="1">
-            <TextBlock Text="Preview (against the first filtered row)" FontWeight="Bold" />
-            <TextBlock Text="{Binding PreviewError}" Foreground="Red" TextWrapping="Wrap" Margin="0,0,0,4" />
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-            <TextBlock Text="Subject" FontWeight="Bold" Margin="0,4,0,0" />
-            <TextBox Text="{Binding RenderedSubjectPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+            <TextBlock Grid.Row="0" Text="Preview (against the first filtered row)" FontWeight="Bold" />
+            <TextBlock Grid.Row="1" Text="{Binding PreviewError}" Foreground="Red" TextWrapping="Wrap" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="2" Text="Subject" FontWeight="Bold" Margin="0,4,0,0" />
+            <TextBox Grid.Row="3" Text="{Binding RenderedSubjectPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
                      Background="#F5F5F5" Margin="0,2,0,8" />
 
-            <TextBlock Text="Body (rendered HTML)" FontWeight="Bold" />
-            <Border BorderBrush="#CCCCCC" BorderThickness="1" Height="220" Margin="0,2,0,8">
+            <TextBlock Grid.Row="4" Text="Body (rendered HTML)" FontWeight="Bold" />
+            <Border Grid.Row="5" BorderBrush="#CCCCCC" BorderThickness="1" MinHeight="80" Margin="0,2,0,8">
                 <WebBrowser x:Name="BodyPreviewBrowser" />
             </Border>
 
-            <TextBlock Text="Run summary" FontWeight="Bold" Margin="0,12,0,0" />
-            <TextBlock Text="{Binding Summary}" Margin="0,4,0,8" />
-            <TextBlock Text="{Binding Error}" Foreground="Red" TextWrapping="Wrap" />
-        </StackPanel>
+            <TextBlock Grid.Row="6" Text="Run summary" FontWeight="Bold" Margin="0,4,0,0" />
+            <TextBlock Grid.Row="7" Text="{Binding Summary}" Margin="0,4,0,8" />
+            <TextBlock Grid.Row="8" Text="{Binding Error}" Foreground="Red" TextWrapping="Wrap" />
+        </Grid>
     </Grid>
 </UserControl>

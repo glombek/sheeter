@@ -40,11 +40,11 @@ public class FilterViewModelTests
         var (filter, workbook) = CreateWithOneLoadedSource();
         using (workbook)
         {
-            filter.AddConditionCommand.Execute(null);
-            filter.Conditions[0].Field = "Status";
-            filter.Conditions[0].Operator = FilterOperator.Equals;
-            filter.Conditions[0].Value = "Shipped";
-            filter.Combinator = LogicalOperator.Or;
+            filter.RootGroup.AddConditionCommand.Execute(null);
+            filter.RootGroup.Conditions[0].Field = "Status";
+            filter.RootGroup.Conditions[0].Operator = FilterOperator.Equals;
+            filter.RootGroup.Conditions[0].Value = "Shipped";
+            filter.RootGroup.Combinator = LogicalOperator.Or;
 
             var group = filter.BuildFilterGroup();
 
@@ -54,6 +54,52 @@ public class FilterViewModelTests
             Assert.Equal("Status", condition.Field);
             Assert.Equal(FilterOperator.Equals, condition.Operator);
             Assert.Equal("Shipped", condition.Value);
+            Assert.Empty(group.Groups);
+        }
+    }
+
+    [Fact]
+    public void BuildFilterGroup_CapturesNestedSubgroups()
+    {
+        var (filter, workbook) = CreateWithOneLoadedSource();
+        using (workbook)
+        {
+            filter.RootGroup.AddConditionCommand.Execute(null);
+            filter.RootGroup.Conditions[0].Field = "Status";
+            filter.RootGroup.Conditions[0].Value = "Shipped";
+
+            filter.RootGroup.AddSubgroupCommand.Execute(null);
+            var subgroup = filter.RootGroup.Subgroups[0];
+            subgroup.Combinator = LogicalOperator.Or;
+            subgroup.AddConditionCommand.Execute(null);
+            subgroup.Conditions[0].Field = "Status";
+            subgroup.Conditions[0].Operator = FilterOperator.NotEmpty;
+
+            var group = filter.BuildFilterGroup();
+
+            Assert.NotNull(group);
+            Assert.Single(group!.Conditions);
+            var builtSubgroup = Assert.Single(group.Groups);
+            Assert.Equal(LogicalOperator.Or, builtSubgroup.Combinator);
+            Assert.Single(builtSubgroup.Conditions);
+        }
+    }
+
+    [Fact]
+    public void RootGroup_RemoveSelfCommand_CannotExecute_ButSubgroupCanRemoveItself()
+    {
+        var (filter, workbook) = CreateWithOneLoadedSource();
+        using (workbook)
+        {
+            Assert.False(filter.RootGroup.RemoveSelfCommand.CanExecute(null));
+
+            filter.RootGroup.AddSubgroupCommand.Execute(null);
+            var subgroup = filter.RootGroup.Subgroups[0];
+
+            Assert.True(subgroup.RemoveSelfCommand.CanExecute(null));
+            subgroup.RemoveSelfCommand.Execute(null);
+
+            Assert.Empty(filter.RootGroup.Subgroups);
         }
     }
 
@@ -65,7 +111,7 @@ public class FilterViewModelTests
         {
             filter.LoadFrom(null);
 
-            Assert.Empty(filter.Conditions);
+            Assert.Empty(filter.RootGroup.Conditions);
             Assert.Null(filter.Error);
             Assert.Null(filter.FilteredResult);
         }
@@ -85,10 +131,10 @@ public class FilterViewModelTests
 
             filter.LoadFrom(group);
 
-            var condition = Assert.Single(filter.Conditions);
+            var condition = Assert.Single(filter.RootGroup.Conditions);
             Assert.Equal("Status", condition.Field);
             Assert.Equal("Shipped", condition.Value);
-            Assert.Equal(LogicalOperator.And, filter.Combinator);
+            Assert.Equal(LogicalOperator.And, filter.RootGroup.Combinator);
             Assert.NotNull(filter.FilteredResult);
             Assert.Equal(2, filter.FilteredResult!.Rows.Count);
             Assert.Null(filter.Error);
@@ -96,22 +142,29 @@ public class FilterViewModelTests
     }
 
     [Fact]
-    public void LoadFrom_NestedGroups_LoadsTopLevelConditionsAndSetsNonFatalError()
+    public void LoadFrom_NestedGroups_RehydratesTheWholeTreeAndReappliesTheFilter()
     {
         var (filter, workbook) = CreateWithOneLoadedSource();
         using (workbook)
         {
             var group = new FilterGroup
             {
+                Combinator = LogicalOperator.Or,
                 Conditions = [new FilterCondition { Field = "Status", Operator = FilterOperator.Equals, Value = "Shipped" }],
-                Groups = [new FilterGroup { Conditions = [new FilterCondition { Field = "Status", Operator = FilterOperator.NotEmpty }] }],
+                Groups = [new FilterGroup { Conditions = [new FilterCondition { Field = "Status", Operator = FilterOperator.Equals, Value = "Pending" }] }],
             };
 
             filter.LoadFrom(group);
 
-            Assert.Single(filter.Conditions);
+            Assert.Single(filter.RootGroup.Conditions);
+            var subgroup = Assert.Single(filter.RootGroup.Subgroups);
+            Assert.Single(subgroup.Conditions);
+            Assert.Equal("Pending", subgroup.Conditions[0].Value);
+            Assert.True(subgroup.RemoveSelfCommand.CanExecute(null));
+
             Assert.NotNull(filter.FilteredResult);
-            Assert.NotNull(filter.Error);
+            Assert.Equal(3, filter.FilteredResult!.Rows.Count); // Shipped-or-Pending matches all three rows
+            Assert.Null(filter.Error);
         }
     }
 }

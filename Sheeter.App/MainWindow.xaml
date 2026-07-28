@@ -25,8 +25,8 @@
             <TabItem Header="Filter">
                 <views:FilterView DataContext="{Binding Filter}" />
             </TabItem>
-            <TabItem Header="Email Action">
-                <views:EmailActionView DataContext="{Binding EmailAction}" />
+            <TabItem Header="Actions">
+                <views:ActionsView DataContext="{Binding Actions}" />
             </TabItem>
         </TabControl>
     </DockPanel>

@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -8,21 +7,15 @@ using Sheeter.Core.Model;
 
 namespace Sheeter.App.ViewModels;
 
-/// <summary>
-/// A flat list of conditions combined with a single AND/OR (nested filter groups are a phase 4
-/// "Filter builder polish" concern per PLAN.md — <see cref="FilterGroup"/> already supports them).
-/// </summary>
+/// <summary>A tree of <see cref="FilterGroupViewModel"/> nodes rooted at <see cref="RootGroup"/>,
+/// matching <see cref="FilterGroup"/>'s nestable shape one-to-one (see Phase 5 "Filter builder
+/// polish" in PLAN.md — the flat single-group version was Phase 3/4's deliberate simplification).</summary>
 public partial class FilterViewModel : ObservableObject
 {
     private readonly JoinViewModel _joinViewModel;
 
-    public ObservableCollection<FilterConditionEntry> Conditions { get; } = [];
-
-    public IReadOnlyList<FilterOperator> Operators { get; } = Enum.GetValues<FilterOperator>();
-    public IReadOnlyList<LogicalOperator> Combinators { get; } = Enum.GetValues<LogicalOperator>();
-
     [ObservableProperty]
-    private LogicalOperator _combinator = LogicalOperator.And;
+    private FilterGroupViewModel _rootGroup;
 
     [ObservableProperty]
     private string? _error;
@@ -41,6 +34,7 @@ public partial class FilterViewModel : ObservableObject
     public FilterViewModel(JoinViewModel joinViewModel)
     {
         _joinViewModel = joinViewModel;
+        _rootGroup = new FilterGroupViewModel(this);
     }
 
     /// <summary>Refreshes the field picker from the upstream join/pass-through result without
@@ -49,22 +43,6 @@ public partial class FilterViewModel : ObservableObject
     {
         var input = _joinViewModel.GetEffectiveMergeResult();
         AvailableFields = input?.Columns.Select(c => c.Name).ToList() ?? [];
-    }
-
-    [RelayCommand]
-    private void AddCondition()
-    {
-        RefreshAvailableFields();
-        Conditions.Add(new FilterConditionEntry { Field = AvailableFields.FirstOrDefault() ?? string.Empty });
-    }
-
-    [RelayCommand]
-    private void RemoveCondition(FilterConditionEntry? entry)
-    {
-        if (entry is not null)
-        {
-            Conditions.Remove(entry);
-        }
     }
 
     [RelayCommand]
@@ -84,13 +62,10 @@ public partial class FilterViewModel : ObservableObject
 
         RefreshAvailableFields();
 
-        var group = new FilterGroup
-        {
-            Combinator = Combinator,
-            Conditions = Conditions
-                .Select(c => new FilterCondition { Field = c.Field, Operator = c.Operator, Value = c.Value })
-                .ToList(),
-        };
+        // An empty tree (no conditions, no subgroups anywhere) matches every row, same as before
+        // the tree existed — RootGroup.Build() returns null in that case, so fall back to an
+        // explicitly empty top-level group rather than treating "nothing configured" as an error.
+        var group = RootGroup.Build() ?? new FilterGroup { Combinator = RootGroup.Combinator };
 
         try
         {
@@ -108,27 +83,12 @@ public partial class FilterViewModel : ObservableObject
         }
     }
 
-    /// <summary>Captures the current flat condition list, or <c>null</c> when there's nothing
-    /// configured — matches this tab's current single-flat-group scope (no nested groups yet).</summary>
-    public FilterGroup? BuildFilterGroup()
-    {
-        if (Conditions.Count == 0)
-        {
-            return null;
-        }
+    /// <summary>Captures the whole group tree, or <c>null</c> when nothing is configured
+    /// anywhere in it.</summary>
+    public FilterGroup? BuildFilterGroup() => RootGroup.Build();
 
-        return new FilterGroup
-        {
-            Combinator = Combinator,
-            Conditions = Conditions
-                .Select(c => new FilterCondition { Field = c.Field, Operator = c.Operator, Value = c.Value })
-                .ToList(),
-        };
-    }
-
-    /// <summary>Rehydrates the Filter tab from a saved project and re-applies it immediately.
-    /// Only the top-level conditions load — nested <see cref="FilterGroup.Groups"/> aren't shown
-    /// by this version of the tab, which is surfaced as a non-fatal note rather than dropped silently.</summary>
+    /// <summary>Rehydrates the Filter tab's whole group tree from a saved project and re-applies
+    /// it immediately.</summary>
     public void LoadFrom(FilterGroup? group)
     {
         if (group is null)
@@ -136,24 +96,7 @@ public partial class FilterViewModel : ObservableObject
             return;
         }
 
-        Conditions.Clear();
-        foreach (var condition in group.Conditions)
-        {
-            Conditions.Add(new FilterConditionEntry
-            {
-                Field = condition.Field,
-                Operator = condition.Operator,
-                Value = condition.Value,
-            });
-        }
-
-        Combinator = group.Combinator;
-
+        RootGroup = FilterGroupViewModel.LoadFrom(group, this);
         ApplyFilter();
-
-        if (group.Groups.Count > 0)
-        {
-            Error = "Nested filter groups from this project aren't shown by this version of the Filter tab — only the top-level conditions were loaded.";
-        }
     }
 }

@@ -16,7 +16,7 @@ public partial class MainViewModel : ObservableObject
     public DataSourcesViewModel DataSources { get; }
     public JoinViewModel Join { get; }
     public FilterViewModel Filter { get; }
-    public EmailActionViewModel EmailAction { get; }
+    public ActionsViewModel Actions { get; }
 
     [ObservableProperty]
     private string? _error;
@@ -27,7 +27,7 @@ public partial class MainViewModel : ObservableObject
         DataSources = new DataSourcesViewModel();
         Join = new JoinViewModel(DataSources);
         Filter = new FilterViewModel(Join);
-        EmailAction = new EmailActionViewModel(Filter, actionRegistry);
+        Actions = new ActionsViewModel(Filter, actionRegistry);
     }
 
     [RelayCommand]
@@ -76,7 +76,7 @@ public partial class MainViewModel : ObservableObject
             DataSources = DataSources.BuildDefinitions(),
             Join = Join.BuildDefinition(),
             Filter = Filter.BuildFilterGroup(),
-            Actions = EmailAction.BuildActionEntries(),
+            Actions = Actions.BuildActionEntries(),
         };
 
         try
@@ -108,7 +108,7 @@ public partial class MainViewModel : ObservableObject
             DataSources.LoadFrom(project.DataSources, resolveMissingFile);
             Join.LoadFrom(project.Join);
             Filter.LoadFrom(project.Filter);
-            EmailAction.LoadFrom(project.Actions);
+            Actions.LoadFrom(project.Actions);
         }
         catch (Exception ex) when (ex is ProjectException or IOException)
         {
