@@ -154,8 +154,8 @@ public partial class JoinViewModel : ObservableObject
             return;
         }
 
-        LeftSource = AvailableSources.FirstOrDefault(s => s.DataSource?.Name == left.SourceName);
-        RightSource = AvailableSources.FirstOrDefault(s => s.DataSource?.Name == right.SourceName);
+        LeftSource = AvailableSources.FirstOrDefault(s => s.Name == left.SourceName);
+        RightSource = AvailableSources.FirstOrDefault(s => s.Name == right.SourceName);
         LeftKeyField = StripSourcePrefix(definition.LeftKeyField, left.SourceName);
         RightKeyField = StripSourcePrefix(definition.RightKeyField, right.SourceName);
         JoinType = definition.JoinType;

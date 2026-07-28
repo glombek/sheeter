@@ -43,7 +43,7 @@ public partial class App : Application
         var projectPath = args.FirstOrDefault(a => a.EndsWith(".sheeter.json", StringComparison.OrdinalIgnoreCase));
         if (projectPath is not null)
         {
-            mainViewModel.OpenProjectFromFile(projectPath);
+            mainViewModel.OpenProjectFromFile(projectPath, MainViewModel.PromptForReplacementFile);
             return;
         }
 

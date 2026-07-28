@@ -71,6 +71,58 @@ public partial class DataSourcesViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private void ReplaceDataSource(DataSourceEntry? entry)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        var dialog = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx" };
+        if (dialog.ShowDialog() == true)
+        {
+            ReplaceFile(entry, dialog.FileName);
+        }
+    }
+
+    /// <summary>Repoints an existing row at a different workbook — e.g. a moved/renamed file, or a
+    /// newer version of the same spreadsheet — without touching <see cref="DataSourceEntry.Name"/>,
+    /// which is what any existing Join/Filter/Email config is keyed on. Keeps the previously
+    /// selected sheet name if the new workbook still has it, otherwise falls back to the first
+    /// available sheet.</summary>
+    public void ReplaceFile(DataSourceEntry entry, string filePath)
+    {
+        var previousSheetName = entry.SelectedSheetName;
+
+        entry.FilePath = filePath;
+        entry.LoadError = null;
+        entry.AvailableSheets.Clear();
+
+        try
+        {
+            foreach (var sheetName in ExcelDataSourceLoader.GetSheetNames(filePath))
+            {
+                entry.AvailableSheets.Add(sheetName);
+            }
+
+            entry.SelectedSheetName = previousSheetName is not null && entry.AvailableSheets.Contains(previousSheetName)
+                ? previousSheetName
+                : entry.AvailableSheets.FirstOrDefault();
+
+            // [ObservableProperty]-generated setters no-op when the new value equals the old one
+            // (e.g. the replacement workbook also has "Sheet1" selected) — force the reload
+            // explicitly rather than relying solely on OnSelectedSheetNameChanged firing.
+            entry.Load();
+        }
+        catch (Exception ex)
+        {
+            entry.LoadError = ex.Message;
+            entry.DataSource = null;
+            entry.PreviewTable = null;
+        }
+    }
+
     /// <summary>Captures every loaded source as a re-openable reference (file/sheet + any column
     /// type overrides) — the rows themselves are re-read from disk on load, never saved.</summary>
     public IReadOnlyList<DataSourceDefinition> BuildDefinitions() =>
@@ -87,27 +139,31 @@ public partial class DataSourcesViewModel : ObservableObject
 
     /// <summary>Rehydrates the Data Sources tab from a saved project: re-reads each workbook/sheet
     /// and re-applies any saved column type overrides. A source whose file has moved or is missing
-    /// surfaces its own <see cref="DataSourceEntry.LoadError"/> rather than aborting the whole load.</summary>
-    public void LoadFrom(IReadOnlyList<DataSourceDefinition> definitions)
+    /// surfaces its own <see cref="DataSourceEntry.LoadError"/> rather than aborting the whole load
+    /// — unless <paramref name="resolveMissingFile"/> is supplied, in which case it's called with
+    /// the failing definition for a chance to supply a replacement path (e.g. via a file-picker
+    /// prompt in <c>MainViewModel.OpenProject</c>) before giving up on that source.</summary>
+    public void LoadFrom(
+        IReadOnlyList<DataSourceDefinition> definitions,
+        Func<DataSourceDefinition, string?>? resolveMissingFile = null)
     {
         Sources.Clear();
 
         foreach (var definition in definitions)
         {
             var entry = new DataSourceEntry { Name = definition.Name, FilePath = definition.FilePath };
+            TryLoadSheet(entry, definition.SheetName);
 
-            try
+            if (entry.LoadError is not null && resolveMissingFile is not null)
             {
-                foreach (var sheetName in ExcelDataSourceLoader.GetSheetNames(definition.FilePath))
+                var replacementPath = resolveMissingFile(definition);
+                if (replacementPath is not null)
                 {
-                    entry.AvailableSheets.Add(sheetName);
+                    entry.FilePath = replacementPath;
+                    entry.LoadError = null;
+                    entry.AvailableSheets.Clear();
+                    TryLoadSheet(entry, definition.SheetName);
                 }
-
-                entry.SelectedSheetName = definition.SheetName;
-            }
-            catch (Exception ex)
-            {
-                entry.LoadError = ex.Message;
             }
 
             if (definition.ColumnTypeOverrides is not null && entry.DataSource is not null)
@@ -125,5 +181,23 @@ public partial class DataSourcesViewModel : ObservableObject
         }
 
         SelectedSource = Sources.FirstOrDefault();
+    }
+
+    private static void TryLoadSheet(DataSourceEntry entry, string sheetName)
+    {
+        try
+        {
+            foreach (var name in ExcelDataSourceLoader.GetSheetNames(entry.FilePath))
+            {
+                entry.AvailableSheets.Add(name);
+            }
+
+            entry.SelectedSheetName = sheetName;
+            entry.Load(); // see ReplaceFile for why this can't rely solely on the property-changed hook
+        }
+        catch (Exception ex)
+        {
+            entry.LoadError = ex.Message;
+        }
     }
 }

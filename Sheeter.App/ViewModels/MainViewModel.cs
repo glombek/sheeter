@@ -46,8 +46,23 @@ public partial class MainViewModel : ObservableObject
         var dialog = new OpenFileDialog { Filter = ProjectFileFilter };
         if (dialog.ShowDialog() == true)
         {
-            OpenProjectFromFile(dialog.FileName);
+            OpenProjectFromFile(dialog.FileName, PromptForReplacementFile);
         }
+    }
+
+    /// <summary>Prompts the user to locate a moved/renamed/deleted spreadsheet referenced by a
+    /// saved project, so Open Project can recover instead of leaving that source permanently
+    /// broken. Returns the chosen path, or <c>null</c> if the user cancels (the source is then
+    /// left with its <see cref="Models.DataSourceEntry.LoadError"/> set, same as today). Public so
+    /// <c>App.xaml.cs</c> can wire the same recovery UX for a project opened via command-line arg.</summary>
+    public static string? PromptForReplacementFile(DataSourceDefinition definition)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            Title = $"Locate '{definition.Name}' ({definition.FilePath})",
+        };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 
     /// <summary>Saves to an explicit path — split out from <see cref="SaveProject"/> so a path
@@ -76,8 +91,12 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Opens an explicit path — split out from <see cref="OpenProject"/> so a path
-    /// supplied on the command line (see <c>App.xaml.cs</c>) doesn't need a dialog.</summary>
-    public void OpenProjectFromFile(string filePath)
+    /// supplied on the command line (see <c>App.xaml.cs</c>) doesn't need a dialog.
+    /// <paramref name="resolveMissingFile"/> lets the caller offer to relocate a moved/deleted
+    /// spreadsheet (see <see cref="DataSourcesViewModel.LoadFrom"/>) — it runs before
+    /// <see cref="Join"/>/<see cref="Filter"/> rehydrate, so a successfully relocated source
+    /// flows straight through to a working join/filter preview with no further wiring needed.</summary>
+    public void OpenProjectFromFile(string filePath, Func<DataSourceDefinition, string?>? resolveMissingFile = null)
     {
         Error = null;
 
@@ -86,7 +105,7 @@ public partial class MainViewModel : ObservableObject
             var json = File.ReadAllText(filePath);
             var project = ProjectSerializer.Deserialize(json, _actionRegistry);
 
-            DataSources.LoadFrom(project.DataSources);
+            DataSources.LoadFrom(project.DataSources, resolveMissingFile);
             Join.LoadFrom(project.Join);
             Filter.LoadFrom(project.Filter);
             EmailAction.LoadFrom(project.Actions);

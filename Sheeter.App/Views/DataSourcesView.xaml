@@ -36,12 +36,24 @@
                         </GridViewColumn.CellTemplate>
                     </GridViewColumn>
                     <GridViewColumn Header="Rows" Width="60" DisplayMemberBinding="{Binding DataSource.Rows.Count}" />
-                    <GridViewColumn Header="" Width="80">
+                    <GridViewColumn Header="Status" Width="180">
                         <GridViewColumn.CellTemplate>
                             <DataTemplate>
-                                <Button Content="Remove"
-                                        Command="{Binding DataContext.RemoveDataSourceCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
-                                        CommandParameter="{Binding}" />
+                                <TextBlock Text="{Binding LoadError}" Foreground="Red" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="" Width="160">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Replace..." Margin="0,0,4,0"
+                                            Command="{Binding DataContext.ReplaceDataSourceCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Content="Remove"
+                                            Command="{Binding DataContext.RemoveDataSourceCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                            CommandParameter="{Binding}" />
+                                </StackPanel>
                             </DataTemplate>
                         </GridViewColumn.CellTemplate>
                     </GridViewColumn>

@@ -109,4 +109,75 @@ public class MainViewModelTests : IDisposable
 
         Assert.NotNull(mainViewModel.Error);
     }
+
+    private (WorkbookFile orders, WorkbookFile customers) SaveProjectReferencingTwoSources(MainViewModel original)
+    {
+        var orders = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "CustomerId";
+            sheet.Cell(1, 2).Value = "Status";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = "Shipped";
+        });
+        var customers = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Id";
+            sheet.Cell(2, 1).Value = 1;
+        });
+
+        original.DataSources.AddDataSource(customers.Path);
+        original.DataSources.Sources[0].Name = "customers";
+        original.DataSources.AddDataSource(orders.Path);
+        original.DataSources.Sources[1].Name = "orders";
+        original.Join.LeftSource = original.DataSources.Sources[0];
+        original.Join.RightSource = original.DataSources.Sources[1];
+        original.Join.LeftKeyField = "Id";
+        original.Join.RightKeyField = "CustomerId";
+        original.SaveProjectToFile(_projectPath);
+
+        return (orders, customers);
+    }
+
+    [Fact]
+    public void OpenProjectFromFile_ResolveMissingFileCallback_RecoversAMovedSpreadsheet()
+    {
+        var registry = CreateRegistry();
+        var (orders, customers) = SaveProjectReferencingTwoSources(new MainViewModel(registry));
+        using var _orders = orders;
+
+        // Simulate "customers.xlsx" having moved: delete the path the saved project still
+        // references and offer a different path (the "moved" copy) via the callback instead.
+        using var moved = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Id";
+            sheet.Cell(2, 1).Value = 1;
+        });
+        customers.Dispose();
+
+        var reopened = new MainViewModel(registry);
+        reopened.OpenProjectFromFile(_projectPath, resolveMissingFile: _ => moved.Path);
+
+        Assert.Null(reopened.Error);
+        Assert.NotNull(reopened.Join.Result);
+        Assert.Equal(1, reopened.Join.Stats!.MatchedRowCount);
+    }
+
+    [Fact]
+    public void OpenProjectFromFile_DecliningRecovery_PreservesJoinConfigWithoutLiveData()
+    {
+        var registry = CreateRegistry();
+        var (orders, customers) = SaveProjectReferencingTwoSources(new MainViewModel(registry));
+        using var _orders = orders;
+
+        customers.Dispose(); // file now gone, and no replacement is offered
+
+        var reopened = new MainViewModel(registry);
+        reopened.OpenProjectFromFile(_projectPath, resolveMissingFile: _ => null);
+
+        Assert.Null(reopened.Error); // a broken source is not a whole-project failure
+        Assert.Equal("Id", reopened.Join.LeftKeyField);
+        Assert.Equal("CustomerId", reopened.Join.RightKeyField);
+        Assert.NotNull(reopened.Join.Error);
+        Assert.Null(reopened.Join.Result);
+    }
 }

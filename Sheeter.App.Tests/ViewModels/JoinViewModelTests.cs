@@ -153,4 +153,55 @@ public class JoinViewModelTests
             Assert.Null(join.Result);
         }
     }
+
+    [Fact]
+    public void LoadFrom_SourceFailedToLoad_StillSelectsItByNameAndRecoversAfterReplaceFile()
+    {
+        using var orders = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "CustomerId";
+            sheet.Cell(1, 2).Value = "Status";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = "Shipped";
+        });
+
+        var dataSources = new DataSourcesViewModel();
+        // "customers" fails to load (moved file) — the entry still exists with the right Name.
+        dataSources.LoadFrom([
+            new DataSourceDefinition { Name = "customers", FilePath = "C:\\moved.xlsx", SheetName = "Sheet1" },
+        ]);
+        dataSources.AddDataSource(orders.Path);
+        dataSources.Sources[1].Name = "orders";
+        var join = new JoinViewModel(dataSources);
+
+        var definition = new JoinNodeDefinition
+        {
+            Left = new DataSourceRefJoinSourceDefinition { SourceName = "customers" },
+            Right = new DataSourceRefJoinSourceDefinition { SourceName = "orders" },
+            LeftKeyField = "customers.Id",
+            RightKeyField = "orders.CustomerId",
+            JoinType = JoinType.Inner,
+        };
+
+        join.LoadFrom(definition);
+
+        // Selection is preserved by Name even though the source never loaded — this is what lets
+        // the user fix it via "Replace..." without having to redo the rest of the join config.
+        Assert.Same(dataSources.Sources[0], join.LeftSource);
+        Assert.Equal("Id", join.LeftKeyField);
+        Assert.NotNull(join.Error);
+        Assert.Null(join.Result);
+
+        using var customers = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Id";
+            sheet.Cell(2, 1).Value = 1;
+        });
+        dataSources.ReplaceFile(dataSources.Sources[0], customers.Path);
+        join.PreviewJoinCommand.Execute(null);
+
+        Assert.Null(join.Error);
+        Assert.NotNull(join.Result);
+        Assert.Equal(1, join.Stats!.MatchedRowCount);
+    }
 }
