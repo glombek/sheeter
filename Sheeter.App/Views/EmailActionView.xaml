@@ -83,7 +83,16 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Text="Preview (against the first filtered row)" FontWeight="Bold" />
+            <DockPanel Grid.Row="0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="◀" Command="{Binding PreviewPreviousRowCommand}" ToolTip="Previous row"
+                            Width="26" Margin="0,0,2,0" />
+                    <TextBlock Text="{Binding PreviewPositionLabel}" VerticalAlignment="Center"
+                               MinWidth="80" TextAlignment="Center" />
+                    <Button Content="▶" Command="{Binding PreviewNextRowCommand}" ToolTip="Next row" Width="26" />
+                </StackPanel>
+                <TextBlock Text="Preview" FontWeight="Bold" VerticalAlignment="Center" />
+            </DockPanel>
             <TextBlock Grid.Row="1" Text="{Binding PreviewError}" Foreground="Red" TextWrapping="Wrap" Margin="0,0,0,4" />
 
             <TextBlock Grid.Row="2" Text="Subject" FontWeight="Bold" Margin="0,4,0,0" />

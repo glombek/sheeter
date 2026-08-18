@@ -59,6 +59,24 @@ public partial class EmailActionViewModel : ObservableObject, IActionEditorViewM
     [ObservableProperty]
     private string? _previewError;
 
+    /// <summary>Which filtered row the preview is rendered against. Kept as an index rather than
+    /// a row reference so it survives the rows being re-filtered underneath it (it's re-clamped
+    /// against the current row count on every render).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewPositionLabel))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewPreviousRowCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewNextRowCommand))]
+    private int _previewRowIndex;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewPositionLabel))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewPreviousRowCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewNextRowCommand))]
+    private int _previewRowCount;
+
+    public string PreviewPositionLabel =>
+        PreviewRowCount == 0 ? "No rows" : $"Row {PreviewRowIndex + 1} of {PreviewRowCount}";
+
     public EmailActionViewModel(FilterViewModel filterViewModel, ActionRegistry actionRegistry)
     {
         _filterViewModel = filterViewModel;
@@ -75,24 +93,61 @@ public partial class EmailActionViewModel : ObservableObject, IActionEditorViewM
         };
     }
 
+    /// <summary>Starts (or restarts) the preview at the first filtered row.</summary>
     [RelayCommand]
     private void PreviewTemplate()
+    {
+        PreviewRowIndex = 0;
+        RenderPreview();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanPreviewPreviousRow))]
+    private void PreviewPreviousRow()
+    {
+        PreviewRowIndex--;
+        RenderPreview();
+    }
+
+    private bool CanPreviewPreviousRow() => PreviewRowCount > 0 && PreviewRowIndex > 0;
+
+    [RelayCommand(CanExecute = nameof(CanPreviewNextRow))]
+    private void PreviewNextRow()
+    {
+        PreviewRowIndex++;
+        RenderPreview();
+    }
+
+    private bool CanPreviewNextRow() => PreviewRowIndex < PreviewRowCount - 1;
+
+    /// <summary>Renders the subject/body templates against the row at <see cref="PreviewRowIndex"/>.
+    /// The index is clamped against the live row count first, so paging still lands somewhere
+    /// sensible if the filter has been re-applied (or the rows have gone away entirely) since the
+    /// last preview.</summary>
+    private void RenderPreview()
     {
         PreviewError = null;
         RenderedSubjectPreview = null;
         RenderedBodyPreview = null;
 
-        var sampleRow = _filterViewModel.FilteredResult?.Rows.FirstOrDefault();
-        if (sampleRow is null)
+        var rows = _filterViewModel.FilteredResult?.Rows;
+        PreviewRowCount = rows?.Count ?? 0;
+
+        if (rows is null || rows.Count == 0)
         {
-            PreviewError = "Apply a filter first to preview against a sample row.";
+            PreviewRowIndex = 0;
+            PreviewError = rows is null
+                ? "Apply a filter first to preview against a sample row."
+                : "No rows matched the filter, so there's nothing to preview.";
             return;
         }
 
+        PreviewRowIndex = Math.Clamp(PreviewRowIndex, 0, rows.Count - 1);
+        var row = rows[PreviewRowIndex];
+
         try
         {
-            RenderedSubjectPreview = _templateRenderer.Render(SubjectTemplate, sampleRow.Fields);
-            var renderedBody = _templateRenderer.Render(BodyTemplate, sampleRow.Fields);
+            RenderedSubjectPreview = _templateRenderer.Render(SubjectTemplate, row.Fields);
+            var renderedBody = _templateRenderer.Render(BodyTemplate, row.Fields);
             RenderedBodyPreview = BodyFormat == EmailBodyFormat.Markdown
                 ? MarkdownRenderer.ToHtml(renderedBody)
                 : renderedBody;
