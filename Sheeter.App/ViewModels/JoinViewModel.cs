@@ -66,9 +66,56 @@ public partial class JoinViewModel : ObservableObject
 
     public MergeResult? Result { get; private set; }
 
+    /// <summary>Raised whenever what <see cref="GetEffectiveMergeResult"/> would return may have
+    /// changed — a join run, or an upstream source reload. <c>FilterViewModel</c> chains off this
+    /// rather than off <c>DataSourcesViewModel.SourceDataChanged</c> directly, so the stages
+    /// always re-run in pipeline order (join first, then filter) instead of in whatever order two
+    /// handlers on the same event happened to be subscribed.</summary>
+    public event EventHandler? ResultChanged;
+
     public JoinViewModel(DataSourcesViewModel dataSourcesViewModel)
     {
         _dataSourcesViewModel = dataSourcesViewModel;
+        _dataSourcesViewModel.SourceDataChanged += OnSourceDataChanged;
+    }
+
+    /// <summary>Keeps the join from silently showing a result computed from data that's no longer
+    /// loaded (e.g. after "Replace…" on the Data Sources tab). An already-run, still-configured
+    /// join re-runs against the new data; one that can no longer run has its stale result dropped
+    /// and says so. Either way the downstream filter is told, via <see cref="ResultChanged"/>.</summary>
+    private void OnSourceDataChanged(object? sender, EventArgs e)
+    {
+
+        // Both sides must still be rows in the current list: after a project is opened (or a
+        // source removed) Left/RightSource can still reference a discarded entry that's holding
+        // the *previous* project's loaded data, and re-running against that would be worse than
+        // not re-running at all.
+        var sourcesStillListed = LeftSource is not null && RightSource is not null
+            && AvailableSources.Contains(LeftSource) && AvailableSources.Contains(RightSource);
+
+        if (RequiresJoin && sourcesStillListed && BuildDefinition() is not null && Result is not null)
+        {
+            PreviewJoin(); // raises ResultChanged itself
+            return;
+        }
+
+        if (Result is not null)
+        {
+            // The join can't be re-run, so its previous result no longer reflects what's loaded —
+            // clear it rather than leaving a stale preview on the tab. That's worth saying out
+            // loud only while a join is still needed at all: dropping to a single source makes
+            // the join moot (the pass-through takes over), it doesn't make it misconfigured.
+            Result = null;
+            Stats = null;
+            PreviewTable = null;
+
+            if (RequiresJoin)
+            {
+                Error = "The data sources changed — re-select the join key fields and preview the join again.";
+            }
+        }
+
+        ResultChanged?.Invoke(this, EventArgs.Empty);
     }
 
     partial void OnLeftSourceChanged(DataSourceEntry? oldValue, DataSourceEntry? newValue)
@@ -148,6 +195,7 @@ public partial class JoinViewModel : ObservableObject
     /// "select two loaded data sources" error.</summary>
     public bool RequiresJoin => AvailableSources.Count(s => s.DataSource is not null) > 1;
 
+
     /// <summary>The <see cref="MergeResult"/> the Filter tab should operate on: the last computed
     /// join result, or a direct pass-through of the single loaded source when there's only one.</summary>
     public MergeResult? GetEffectiveMergeResult()
@@ -164,6 +212,12 @@ public partial class JoinViewModel : ObservableObject
 
     [RelayCommand]
     private void PreviewJoin()
+    {
+        ExecuteJoin();
+        ResultChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ExecuteJoin()
     {
         Error = null;
         Result = null;

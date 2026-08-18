@@ -215,6 +215,12 @@ Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an
 
 - **Email preview paging**: the preview used to be hardwired to `Rows.FirstOrDefault()`. It now tracks `PreviewRowIndex`/`PreviewRowCount` with ◀/▶ commands and a "Row *n* of *m*" label. The index is deliberately an index rather than a row reference, and is re-clamped against the live row count on every render, so paging still lands somewhere sensible when the rows have been re-filtered underneath it.
 
+- **Replacing a spreadsheet now re-runs the join and filter.** Previously a "Replace…" (or a sheet switch, or a rename-triggered reload) updated the Data Sources tab while the Join and Filter tabs kept displaying results computed from data that was no longer loaded. The chain is now explicit: `DataSourcesViewModel.SourceDataChanged` (raised on any entry's `DataSource` change and on add/remove) → `JoinViewModel` → its own `ResultChanged` → `FilterViewModel`. Filter chains off the *join*, not off the data sources directly, so the stages always re-run in pipeline order rather than in whatever order two handlers on one event happened to be subscribed.
+  - An already-run, still-configured join re-runs; one that can't re-run has its stale `Result`/`Stats`/`PreviewTable` cleared instead, saying so only while a join is still needed at all (dropping to a single source makes the join moot, not misconfigured — the pass-through takes over).
+  - `JoinViewModel` additionally requires that both `LeftSource`/`RightSource` are still *listed* in `AvailableSources`: after a project is opened, or a source removed, those properties can still reference a discarded entry holding the previous project's loaded data, and re-running against that would be worse than not re-running.
+  - The filter only *re-applies* if it had already been applied once, so this never runs a filter the user hasn't asked for — it just stops an already-shown result going stale. Its field pickers refresh either way.
+  - `DataSourcesViewModel.LoadFrom` suppresses the event while it rebuilds the list and raises one at the end, so opening a project doesn't fire one re-run per source against a half-loaded list. It also unsubscribes explicitly before `Sources.Clear()`, since a `Reset` carries no `OldItems`.
+
 ## Key risks to flag now
 
 - **Type coercion for gt/lt/date filters**: Excel cells can look like text but be numbers/dates — infer types at load time and let the user override per column rather than guessing per-filter.

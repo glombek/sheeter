@@ -183,6 +183,161 @@ public class JoinViewModelTests
     }
 
     [Fact]
+    public void ReplaceFile_ReRunsTheJoinAndTheFilterAgainstTheNewData()
+    {
+        var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            var filter = new FilterViewModel(join);
+            join.LeftSource = dataSources.Sources[0];
+            join.RightSource = dataSources.Sources[1];
+            join.LeftKeyField = "Id";
+            join.RightKeyField = "CustomerId";
+            join.PreviewJoinCommand.Execute(null);
+            filter.ApplyFilterCommand.Execute(null);
+
+            // The fixture's orders workbook has one row, matching customer 1 only.
+            Assert.Single(filter.FilteredResult!.Rows);
+
+            using var replacementOrders = new WorkbookFile(sheet =>
+            {
+                sheet.Cell(1, 1).Value = "CustomerId";
+                sheet.Cell(1, 2).Value = "Status";
+                sheet.Cell(2, 1).Value = 1;
+                sheet.Cell(2, 2).Value = "Shipped";
+                sheet.Cell(3, 1).Value = 2;
+                sheet.Cell(3, 2).Value = "Pending";
+            });
+
+            dataSources.ReplaceFile(dataSources.Sources[1], replacementOrders.Path);
+
+            // No manual re-run of either stage: the replacement propagates on its own.
+            Assert.Null(join.Error);
+            Assert.Equal(2, join.Result!.Rows.Count);
+            Assert.Equal(2, filter.FilteredResult!.Rows.Count);
+        }
+    }
+
+    [Fact]
+    public void ReplaceFile_DoesNotApplyAFilterThatWasNeverAppliedInTheFirstPlace()
+    {
+        var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            var filter = new FilterViewModel(join);
+            join.LeftSource = dataSources.Sources[0];
+            join.RightSource = dataSources.Sources[1];
+            join.LeftKeyField = "Id";
+            join.RightKeyField = "CustomerId";
+            join.PreviewJoinCommand.Execute(null);
+
+            using var replacement = new WorkbookFile(sheet =>
+            {
+                sheet.Cell(1, 1).Value = "CustomerId";
+                sheet.Cell(1, 2).Value = "Status";
+                sheet.Cell(2, 1).Value = 1;
+                sheet.Cell(2, 2).Value = "Shipped";
+            });
+
+            dataSources.ReplaceFile(dataSources.Sources[1], replacement.Path);
+
+            Assert.Null(filter.FilteredResult);
+            // The field pickers still refresh, so the Filter tab isn't left offering stale columns.
+            Assert.Contains("orders.Status", filter.AvailableFields);
+        }
+    }
+
+    [Fact]
+    public void ReplaceFile_ReplacementMissingTheKeyColumn_DropsTheStaleJoinResultAndSaysSo()
+    {
+        var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            var filter = new FilterViewModel(join);
+            join.LeftSource = dataSources.Sources[0];
+            join.RightSource = dataSources.Sources[1];
+            join.LeftKeyField = "Id";
+            join.RightKeyField = "CustomerId";
+            join.PreviewJoinCommand.Execute(null);
+            filter.ApplyFilterCommand.Execute(null);
+            Assert.NotNull(join.Result);
+
+            using var replacement = new WorkbookFile(sheet =>
+            {
+                sheet.Cell(1, 1).Value = "SomethingElse";
+                sheet.Cell(2, 1).Value = "x";
+            });
+
+            dataSources.ReplaceFile(dataSources.Sources[1], replacement.Path);
+
+            Assert.Null(join.RightKeyField);
+            Assert.Null(join.Result);
+            Assert.NotNull(join.Error);
+            Assert.Null(filter.FilteredResult);
+        }
+    }
+
+    [Fact]
+    public void RemoveDataSource_DropsTheStaleJoinPreviewAndFallsBackToTheSingleSourcePassThrough()
+    {
+        var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            var filter = new FilterViewModel(join);
+            join.LeftSource = dataSources.Sources[0];
+            join.RightSource = dataSources.Sources[1];
+            join.LeftKeyField = "Id";
+            join.RightKeyField = "CustomerId";
+            join.PreviewJoinCommand.Execute(null);
+            filter.ApplyFilterCommand.Execute(null);
+
+            dataSources.RemoveDataSourceCommand.Execute(dataSources.Sources[1]);
+
+            // The join's own preview is stale and goes; with one source left the pass-through
+            // takes over, so the filter re-applies over just the remaining customers rows.
+            Assert.Null(join.Result);
+            Assert.Null(join.PreviewTable);
+            // Pass-through columns are the source's own, unqualified — only JoinEngine prefixes
+            // them with the source name.
+            Assert.Equal(2, filter.FilteredResult!.Rows.Count);
+            Assert.Equal(["Id", "Name"], filter.FilteredResult.Columns.Select(c => c.Name));
+        }
+    }
+
+    [Fact]
+    public void ReplaceFile_SingleSource_ReAppliesTheFilterWithNoJoinInvolved()
+    {
+        using var workbook = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Name";
+            sheet.Cell(2, 1).Value = "Alice";
+        });
+
+        var dataSources = new DataSourcesViewModel();
+        dataSources.AddDataSource(workbook.Path);
+        var join = new JoinViewModel(dataSources);
+        var filter = new FilterViewModel(join);
+        filter.ApplyFilterCommand.Execute(null);
+        Assert.Single(filter.FilteredResult!.Rows);
+
+        using var replacement = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Name";
+            sheet.Cell(2, 1).Value = "Bob";
+            sheet.Cell(3, 1).Value = "Cara";
+        });
+
+        dataSources.ReplaceFile(dataSources.Sources[0], replacement.Path);
+
+        Assert.Null(join.Error);
+        Assert.Equal(2, filter.FilteredResult!.Rows.Count);
+    }
+
+    [Fact]
     public void ReplaceFile_ClearsKeyFieldWhenReplacementNoLongerHasTheColumn()
     {
         var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();

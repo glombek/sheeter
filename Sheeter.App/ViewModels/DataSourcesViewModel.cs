@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,8 +15,56 @@ public partial class DataSourcesViewModel : ObservableObject
 {
     public ObservableCollection<DataSourceEntry> Sources { get; } = [];
 
+    /// <summary>Raised whenever the loaded data behind any source changes — a "Replace…", a sheet
+    /// switch, a rename-triggered reload, or a source being added/removed. The downstream stages
+    /// listen for this (<c>JoinViewModel</c>, which then chains on to <c>FilterViewModel</c>) so a
+    /// replaced spreadsheet re-runs the join and filter instead of leaving their previous results
+    /// on screen, silently computed from data that's no longer loaded.</summary>
+    public event EventHandler? SourceDataChanged;
+
+    /// <summary>Set while <see cref="LoadFrom"/> rebuilds the whole list, so opening a project
+    /// fires one <see cref="SourceDataChanged"/> at the end rather than one per source — each of
+    /// which would otherwise re-run the *previous* project's join against half-loaded sources.</summary>
+    private bool _suppressSourceDataChanged;
+
     [ObservableProperty]
     private DataSourceEntry? _selectedSource;
+
+    public DataSourcesViewModel()
+    {
+        Sources.CollectionChanged += OnSourcesCollectionChanged;
+    }
+
+    private void OnSourcesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        foreach (var entry in e.OldItems?.OfType<DataSourceEntry>() ?? [])
+        {
+            entry.PropertyChanged -= OnSourceEntryPropertyChanged;
+        }
+
+        foreach (var entry in e.NewItems?.OfType<DataSourceEntry>() ?? [])
+        {
+            entry.PropertyChanged += OnSourceEntryPropertyChanged;
+        }
+
+        RaiseSourceDataChanged();
+    }
+
+    private void OnSourceEntryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DataSourceEntry.DataSource))
+        {
+            RaiseSourceDataChanged();
+        }
+    }
+
+    private void RaiseSourceDataChanged()
+    {
+        if (!_suppressSourceDataChanged)
+        {
+            SourceDataChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     /// <summary>Directory the "Add Data Source" dialog last picked a file from — there's no
     /// "current" file to anchor a brand-new source to, so it just remembers the last one picked.</summary>
@@ -158,6 +208,30 @@ public partial class DataSourcesViewModel : ObservableObject
         IReadOnlyList<DataSourceDefinition> definitions,
         Func<DataSourceDefinition, string?>? resolveMissingFile = null)
     {
+        _suppressSourceDataChanged = true;
+        try
+        {
+            LoadSourcesFrom(definitions, resolveMissingFile);
+        }
+        finally
+        {
+            _suppressSourceDataChanged = false;
+        }
+
+        RaiseSourceDataChanged();
+    }
+
+    private void LoadSourcesFrom(
+        IReadOnlyList<DataSourceDefinition> definitions,
+        Func<DataSourceDefinition, string?>? resolveMissingFile)
+    {
+        // A Reset (from Clear) carries no OldItems, so unsubscribe before wiping the list rather
+        // than leaving handlers attached to discarded entries.
+        foreach (var entry in Sources)
+        {
+            entry.PropertyChanged -= OnSourceEntryPropertyChanged;
+        }
+
         Sources.Clear();
 
         foreach (var definition in definitions)

@@ -35,6 +35,21 @@ public partial class FilterViewModel : ObservableObject
     {
         _joinViewModel = joinViewModel;
         _rootGroup = new FilterGroupViewModel(this);
+        _joinViewModel.ResultChanged += OnUpstreamResultChanged;
+    }
+
+    /// <summary>Keeps the filter in step when the data underneath it changes (a replaced
+    /// spreadsheet, a re-run join). The field pickers always refresh; the filter itself is only
+    /// re-applied if it had already been applied once, so this never runs a filter the user hasn't
+    /// asked for — it just stops an already-shown result from going stale behind their back.</summary>
+    private void OnUpstreamResultChanged(object? sender, EventArgs e)
+    {
+        RefreshAvailableFields();
+
+        if (FilteredResult is not null)
+        {
+            ApplyFilter();
+        }
     }
 
     /// <summary>Refreshes the field picker from the upstream join/pass-through result without
