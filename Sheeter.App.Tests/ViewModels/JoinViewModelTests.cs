@@ -183,6 +183,40 @@ public class JoinViewModelTests
     }
 
     [Fact]
+    public void PreviewJoin_IsUnavailableUntilASecondSpreadsheetIsLoaded()
+    {
+        using var customers = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Id";
+            sheet.Cell(2, 1).Value = 1;
+        });
+        using var orders = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "CustomerId";
+            sheet.Cell(2, 1).Value = 1;
+        });
+
+        var dataSources = new DataSourcesViewModel();
+        var join = new JoinViewModel(dataSources);
+
+        Assert.False(join.RequiresJoin);
+        Assert.False(join.PreviewJoinCommand.CanExecute(null));
+        Assert.Contains("No spreadsheets are loaded", join.JoinUnavailableMessage);
+
+        dataSources.AddDataSource(customers.Path);
+
+        Assert.False(join.RequiresJoin);
+        Assert.False(join.PreviewJoinCommand.CanExecute(null));
+        Assert.Contains("nothing to join", join.JoinUnavailableMessage);
+
+        dataSources.AddDataSource(orders.Path);
+
+        Assert.True(join.RequiresJoin);
+        Assert.True(join.PreviewJoinCommand.CanExecute(null));
+        Assert.Null(join.JoinUnavailableMessage);
+    }
+
+    [Fact]
     public void ReplaceFile_ReRunsTheJoinAndTheFilterAgainstTheNewData()
     {
         var (dataSources, join, customers, orders) = CreateWithTwoLoadedSources();

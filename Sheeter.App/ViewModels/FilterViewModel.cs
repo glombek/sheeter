@@ -98,6 +98,22 @@ public partial class FilterViewModel : ObservableObject
         }
     }
 
+    /// <summary>The rows an action (or a template preview) should run against. Applying a filter
+    /// is optional: with no conditions configured this is simply every upstream row, so a
+    /// single-spreadsheet project can go straight from Data Sources to Actions without visiting
+    /// this tab at all.
+    ///
+    /// It applies the filter itself rather than reading whatever <see cref="FilteredResult"/>
+    /// happens to hold, so configured-but-never-applied conditions are honoured instead of being
+    /// silently ignored — quietly acting on unfiltered rows would be the dangerous failure here.
+    /// Returns <c>null</c> only when there's genuinely nothing upstream, with the reason in
+    /// <see cref="Error"/>.</summary>
+    public MergeResult? GetRowsForActions()
+    {
+        ApplyFilter();
+        return FilteredResult;
+    }
+
     /// <summary>Captures the whole group tree, or <c>null</c> when nothing is configured
     /// anywhere in it.</summary>
     public FilterGroup? BuildFilterGroup() => RootGroup.Build();

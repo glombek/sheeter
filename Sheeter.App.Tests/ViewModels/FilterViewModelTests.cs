@@ -25,6 +25,54 @@ public class FilterViewModelTests
     }
 
     [Fact]
+    public void GetRowsForActions_NoFilterEverApplied_ReturnsEveryUpstreamRow()
+    {
+        // Applying a filter is optional — a single-spreadsheet project should be able to go
+        // straight from Data Sources to Actions without visiting this tab.
+        var (filter, workbook) = CreateWithOneLoadedSource();
+        using (workbook)
+        {
+            Assert.Null(filter.FilteredResult);
+
+            var rows = filter.GetRowsForActions();
+
+            Assert.NotNull(rows);
+            Assert.Equal(3, rows!.Rows.Count);
+            Assert.Null(filter.Error);
+        }
+    }
+
+    [Fact]
+    public void GetRowsForActions_ConditionsConfiguredButNeverApplied_StillHonoursThem()
+    {
+        // The dangerous failure would be quietly acting on unfiltered rows, so this applies the
+        // configured filter rather than reading whatever FilteredResult happened to hold.
+        var (filter, workbook) = CreateWithOneLoadedSource();
+        using (workbook)
+        {
+            filter.RootGroup.AddConditionCommand.Execute(null);
+            filter.RootGroup.Conditions[0].Field = "Status";
+            filter.RootGroup.Conditions[0].Operator = FilterOperator.Equals;
+            filter.RootGroup.Conditions[0].Value = "Shipped";
+
+            var rows = filter.GetRowsForActions();
+
+            Assert.Equal(2, rows!.Rows.Count);
+        }
+    }
+
+    [Fact]
+    public void GetRowsForActions_NothingLoaded_ReturnsNullWithTheReasonInError()
+    {
+        var filter = new FilterViewModel(new JoinViewModel(new DataSourcesViewModel()));
+
+        var rows = filter.GetRowsForActions();
+
+        Assert.Null(rows);
+        Assert.NotNull(filter.Error);
+    }
+
+    [Fact]
     public void BuildFilterGroup_ReturnsNull_WhenNoConditionsConfigured()
     {
         var (filter, workbook) = CreateWithOneLoadedSource();

@@ -69,6 +69,59 @@ public class ActionsViewModelTests
     }
 
     [Fact]
+    public async Task RunAll_SingleSpreadsheetWithNoJoinAndNoFilter_RunsStraightFromDataSourcesToActions()
+    {
+        using var workbook = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Email";
+            sheet.Cell(2, 1).Value = "alice@example.com";
+            sheet.Cell(3, 1).Value = "bob@example.com";
+        });
+
+        var dataSources = new DataSourcesViewModel();
+        dataSources.AddDataSource(workbook.Path);
+        var join = new JoinViewModel(dataSources);
+        var filter = new FilterViewModel(join);
+        var registry = new ActionRegistry();
+        registry.Register(new ActionTypeRegistration
+        {
+            TypeId = EmailMergeAction.RegisteredTypeId,
+            ConfigType = typeof(EmailActionConfig),
+            CreateAction = config => new EmailMergeAction((EmailActionConfig)config),
+        });
+        var actions = new ActionsViewModel(join, filter, registry);
+
+        var outputDirectory = Path.Combine(Path.GetTempPath(), "sheeter-runall-" + Guid.NewGuid());
+        try
+        {
+            actions.AddActionCommand.Execute(null);
+            var email = (EmailActionViewModel)actions.Items[0];
+            email.SubjectTemplate = "Hi";
+            email.BodyTemplate = "<p>Hi</p>";
+            email.ToField = "Email";
+            email.FromAddress = "sender@example.com";
+            email.OutputDirectory = outputDirectory;
+
+            // No join is even possible here, and the Filter tab was never opened.
+            Assert.False(join.RequiresJoin);
+            Assert.Null(filter.FilteredResult);
+
+            await actions.RunAllCommand.ExecuteAsync(null);
+
+            Assert.Null(actions.Error);
+            Assert.False(Assert.Single(actions.RunSummaries).HasFailures);
+            Assert.Equal(2, Directory.GetFiles(outputDirectory, "*.eml").Length);
+        }
+        finally
+        {
+            if (Directory.Exists(outputDirectory))
+            {
+                Directory.Delete(outputDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task RunAll_NoActionsConfigured_ReportsItWithoutRunningThePipeline()
     {
         var actions = Create();

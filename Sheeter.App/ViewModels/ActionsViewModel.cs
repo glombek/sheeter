@@ -134,17 +134,14 @@ public partial class ActionsViewModel : ObservableObject
             }
         }
 
-        _filterViewModel.ApplyFilterCommand.Execute(null);
-        if (_filterViewModel.Error is not null)
-        {
-            Error = $"Filter failed: {_filterViewModel.Error}";
-            return;
-        }
-
-        var rows = _filterViewModel.FilteredResult;
+        // Applying a filter is optional: with nothing configured this returns every upstream row,
+        // so a single-spreadsheet project can run its actions without visiting the Filter tab.
+        var rows = _filterViewModel.GetRowsForActions();
         if (rows is null)
         {
-            Error = "The filter produced no result to run actions against.";
+            Error = _filterViewModel.Error is not null
+                ? $"Filter failed: {_filterViewModel.Error}"
+                : "There are no rows to run actions against — load a spreadsheet first.";
             return;
         }
 

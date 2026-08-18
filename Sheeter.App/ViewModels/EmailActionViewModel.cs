@@ -129,14 +129,14 @@ public partial class EmailActionViewModel : ObservableObject, IActionEditorViewM
         RenderedSubjectPreview = null;
         RenderedBodyPreview = null;
 
-        var rows = _filterViewModel.FilteredResult?.Rows;
+        var rows = _filterViewModel.GetRowsForActions()?.Rows;
         PreviewRowCount = rows?.Count ?? 0;
 
         if (rows is null || rows.Count == 0)
         {
             PreviewRowIndex = 0;
             PreviewError = rows is null
-                ? "Apply a filter first to preview against a sample row."
+                ? _filterViewModel.Error ?? "Load a spreadsheet first — there are no rows to preview against."
                 : "No rows matched the filter, so there's nothing to preview.";
             return;
         }
@@ -254,10 +254,12 @@ public partial class EmailActionViewModel : ObservableObject, IActionEditorViewM
     [RelayCommand]
     private async Task Generate()
     {
-        var rows = _filterViewModel.FilteredResult;
+        // Applying a filter is optional — GetRowsForActions applies whatever is configured (an
+        // empty filter being "every row") rather than requiring a visit to the Filter tab first.
+        var rows = _filterViewModel.GetRowsForActions();
         if (rows is null)
         {
-            Error = "Apply a filter first to produce the rows to generate emails from.";
+            Error = _filterViewModel.Error ?? "Load a spreadsheet first — there are no rows to generate emails from.";
             Summary = string.Empty;
             return;
         }

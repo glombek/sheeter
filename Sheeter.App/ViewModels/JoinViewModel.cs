@@ -77,6 +77,7 @@ public partial class JoinViewModel : ObservableObject
     {
         _dataSourcesViewModel = dataSourcesViewModel;
         _dataSourcesViewModel.SourceDataChanged += OnSourceDataChanged;
+        RefreshRequiresJoin();
     }
 
     /// <summary>Keeps the join from silently showing a result computed from data that's no longer
@@ -85,6 +86,7 @@ public partial class JoinViewModel : ObservableObject
     /// and says so. Either way the downstream filter is told, via <see cref="ResultChanged"/>.</summary>
     private void OnSourceDataChanged(object? sender, EventArgs e)
     {
+        RefreshRequiresJoin();
 
         // Both sides must still be rows in the current list: after a project is opened (or a
         // source removed) Left/RightSource can still reference a discarded entry that's holding
@@ -190,11 +192,41 @@ public partial class JoinViewModel : ObservableObject
 
     /// <summary>True when more than one source is loaded, so a join has to actually be run before
     /// the Filter stage has anything to work on — the single-source case passes straight through
-    /// (see <see cref="GetEffectiveMergeResult"/>). Used by "Run All Actions" to decide whether to
-    /// run the join stage at all, rather than firing it at one source and reporting a spurious
-    /// "select two loaded data sources" error.</summary>
-    public bool RequiresJoin => AvailableSources.Count(s => s.DataSource is not null) > 1;
+    /// (see <see cref="GetEffectiveMergeResult"/>). Gates the Preview Join command and the whole
+    /// Join tab's editor, and tells "Run All Actions" whether to run the join stage at all rather
+    /// than firing it at one source and reporting a spurious "select two data sources" error.
+    ///
+    /// Backed by a field rather than computed on the fly because it gates a command's
+    /// <c>CanExecute</c> and the tab's enabled state, and <see cref="AvailableSources"/> is a
+    /// collection whose count changes raise nothing on this view model.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(JoinUnavailableMessage))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewJoinCommand))]
+    private bool _requiresJoin;
 
+    /// <summary>Why the join editor is disabled, or null when a join is actually available.
+    /// Shown in place of the editor so a single-spreadsheet project is told it can skip straight
+    /// on rather than left wondering why Preview Join does nothing.</summary>
+    public string? JoinUnavailableMessage
+    {
+        get
+        {
+            if (RequiresJoin)
+            {
+                return null;
+            }
+
+            return LoadedSourceCount == 0
+                ? "No spreadsheets are loaded yet — add one on the Data Sources tab."
+                : "Only one spreadsheet is loaded, so there's nothing to join. Its rows pass "
+                  + "straight through to the Filter and Actions tabs — add a second spreadsheet "
+                  + "if you want to join.";
+        }
+    }
+
+    private int LoadedSourceCount => AvailableSources.Count(s => s.DataSource is not null);
+
+    private void RefreshRequiresJoin() => RequiresJoin = LoadedSourceCount > 1;
 
     /// <summary>The <see cref="MergeResult"/> the Filter tab should operate on: the last computed
     /// join result, or a direct pass-through of the single loaded source when there's only one.</summary>
@@ -210,7 +242,7 @@ public partial class JoinViewModel : ObservableObject
         return Result;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(RequiresJoin))]
     private void PreviewJoin()
     {
         ExecuteJoin();

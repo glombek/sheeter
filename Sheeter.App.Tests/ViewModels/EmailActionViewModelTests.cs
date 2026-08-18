@@ -213,7 +213,37 @@ public class EmailActionViewModelTests
     }
 
     [Fact]
-    public void PreviewTemplate_NoFilterApplied_ReportsItInsteadOfThrowing()
+    public void PreviewTemplate_FilterNeverApplied_StillPreviewsAgainstTheUnfilteredRows()
+    {
+        // Applying a filter is optional, so the preview must work for someone who went straight
+        // from Data Sources to Actions.
+        var workbook = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Name";
+            sheet.Cell(2, 1).Value = "Alice";
+            sheet.Cell(3, 1).Value = "Bob";
+        });
+
+        using (workbook)
+        {
+            var dataSources = new DataSourcesViewModel();
+            dataSources.AddDataSource(workbook.Path);
+            var filter = new FilterViewModel(new JoinViewModel(dataSources));
+            Assert.Null(filter.FilteredResult);
+
+            var registry = new ActionRegistry();
+            var emailAction = new EmailActionViewModel(filter, registry) { SubjectTemplate = "Hello {{ Name }}" };
+
+            emailAction.PreviewTemplateCommand.Execute(null);
+
+            Assert.Null(emailAction.PreviewError);
+            Assert.Equal(2, emailAction.PreviewRowCount);
+            Assert.Equal("Hello Alice", emailAction.RenderedSubjectPreview);
+        }
+    }
+
+    [Fact]
+    public void PreviewTemplate_NothingLoadedAtAll_ReportsItInsteadOfThrowing()
     {
         var (emailAction, _) = Create();
 
