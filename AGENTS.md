@@ -64,6 +64,7 @@ Phases 1–5 and 7 are done — see `PLAN.md` milestones table. `Sheeter.App` ha
 - Prefer adding unit tests in `Sheeter.Core.Tests` alongside any new join/filter/action/templating logic rather than relying on manual WPF testing for correctness.
 - Shared test-only fakes (e.g. a minimal `IMergeAction`/`ActionConfig` pair for exercising the registry/serialization without a real built-in action) live under `Sheeter.Core.Tests/TestSupport/`.
 - No sending of email/webhooks should happen automatically as a side effect of loading or previewing — actions only execute on an explicit user-triggered "Generate/Run" action.
+- **An action's editor VM owns running it** (`IActionEditorViewModel.RunAsync`), because only it can validate its own config and build its own `ActionRunContext`. Its own Generate/Export button and the Actions tab's "Run All Actions" must both go through that one method so they can't diverge. Validation failures return an `ActionRunResult` with a batch-level failure — never an exception, which would abort the whole Run All pass.
 - **A computed pass-through property over another view model's property (e.g. `EmailActionViewModel.AvailableFields` over `FilterViewModel.AvailableFields`) does not raise its own `PropertyChanged` for free.** Either back it with `[ObservableProperty]` directly, or explicitly relay the source view model's `PropertyChanged` and re-raise your own — otherwise bound controls silently never refresh.
 
 ## Verifying WPF changes

@@ -1,3 +1,5 @@
+using System.IO;
+using Sheeter.App.Tests.TestSupport;
 using Sheeter.App.ViewModels;
 using Sheeter.Core.Actions;
 using Sheeter.Core.Actions.Email;
@@ -20,7 +22,178 @@ public class ActionsViewModelTests
             CreateAction = config => new EmailMergeAction((EmailActionConfig)config),
         });
 
-        return new ActionsViewModel(filter, registry);
+        return new ActionsViewModel(join, filter, registry);
+    }
+
+    /// <summary>Builds the tab over two loadable sources, so "Run All" has a real join stage to
+    /// drive rather than the single-source pass-through.</summary>
+    private static (ActionsViewModel actions, JoinViewModel join, FilterViewModel filter, WorkbookFile customers, WorkbookFile orders)
+        CreateWithTwoLoadedSources()
+    {
+        var customers = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Id";
+            sheet.Cell(1, 2).Value = "Email";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = "alice@example.com";
+            sheet.Cell(3, 1).Value = 2;
+            sheet.Cell(3, 2).Value = "bob@example.com";
+        });
+        var orders = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "CustomerId";
+            sheet.Cell(1, 2).Value = "Item";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = "Widget";
+            sheet.Cell(3, 1).Value = 2;
+            sheet.Cell(3, 2).Value = "Gadget";
+        });
+
+        var dataSources = new DataSourcesViewModel();
+        dataSources.AddDataSource(customers.Path);
+        dataSources.Sources[0].Name = "customers";
+        dataSources.AddDataSource(orders.Path);
+        dataSources.Sources[1].Name = "orders";
+
+        var join = new JoinViewModel(dataSources);
+        var filter = new FilterViewModel(join);
+        var registry = new ActionRegistry();
+        registry.Register(new ActionTypeRegistration
+        {
+            TypeId = EmailMergeAction.RegisteredTypeId,
+            ConfigType = typeof(EmailActionConfig),
+            CreateAction = config => new EmailMergeAction((EmailActionConfig)config),
+        });
+
+        return (new ActionsViewModel(join, filter, registry), join, filter, customers, orders);
+    }
+
+    [Fact]
+    public async Task RunAll_NoActionsConfigured_ReportsItWithoutRunningThePipeline()
+    {
+        var actions = Create();
+
+        await actions.RunAllCommand.ExecuteAsync(null);
+
+        Assert.NotNull(actions.Error);
+        Assert.Empty(actions.RunSummaries);
+    }
+
+    [Fact]
+    public async Task RunAll_AppliesTheJoinAndFilterThenRunsEveryAction()
+    {
+        var (actions, join, filter, customers, orders) = CreateWithTwoLoadedSources();
+        var outputDirectory = Path.Combine(Path.GetTempPath(), "sheeter-runall-" + Guid.NewGuid());
+
+        using (customers)
+        using (orders)
+        {
+            try
+            {
+                join.LeftSource = join.AvailableSources[0];
+                join.RightSource = join.AvailableSources[1];
+                join.LeftKeyField = "Id";
+                join.RightKeyField = "CustomerId";
+
+                actions.AddActionCommand.Execute(null);
+                var email = (EmailActionViewModel)actions.Items[0];
+                email.SubjectTemplate = "Order for {{ customers.Email }}";
+                email.BodyTemplate = "<p>{{ orders.Item }}</p>";
+                email.ToField = "customers.Email";
+                email.FromAddress = "sender@example.com";
+                email.OutputDirectory = outputDirectory;
+
+                // Neither the join nor the filter has been run by hand — Run All has to do both.
+                Assert.Null(join.Result);
+                Assert.Null(filter.FilteredResult);
+
+                await actions.RunAllCommand.ExecuteAsync(null);
+
+                Assert.Null(actions.Error);
+                Assert.NotNull(join.Result);
+                Assert.NotNull(filter.FilteredResult);
+
+                var summary = Assert.Single(actions.RunSummaries);
+                Assert.Equal("Email", summary.DisplayName);
+                Assert.False(summary.HasFailures);
+                Assert.Contains("2 succeeded", summary.Outcome);
+                Assert.Contains("2 row(s)", actions.RunAllSummary);
+                Assert.Equal(2, Directory.GetFiles(outputDirectory, "*.eml").Length);
+            }
+            finally
+            {
+                if (Directory.Exists(outputDirectory))
+                {
+                    Directory.Delete(outputDirectory, recursive: true);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAll_JoinNotConfigured_StopsWithTheJoinError()
+    {
+        var (actions, _, filter, customers, orders) = CreateWithTwoLoadedSources();
+        using (customers)
+        using (orders)
+        {
+            actions.AddActionCommand.Execute(null);
+
+            await actions.RunAllCommand.ExecuteAsync(null);
+
+            Assert.NotNull(actions.Error);
+            Assert.StartsWith("Join failed:", actions.Error);
+            Assert.Null(filter.FilteredResult);
+            Assert.Empty(actions.RunSummaries);
+        }
+    }
+
+    [Fact]
+    public async Task RunAll_OneMisconfiguredAction_IsReportedWithoutStoppingTheOthers()
+    {
+        var (actions, join, _, customers, orders) = CreateWithTwoLoadedSources();
+        var outputDirectory = Path.Combine(Path.GetTempPath(), "sheeter-runall-" + Guid.NewGuid());
+
+        using (customers)
+        using (orders)
+        {
+            try
+            {
+                join.LeftSource = join.AvailableSources[0];
+                join.RightSource = join.AvailableSources[1];
+                join.LeftKeyField = "Id";
+                join.RightKeyField = "CustomerId";
+
+                // First action is missing a From address; second is fully configured.
+                actions.AddActionCommand.Execute(null);
+                var broken = (EmailActionViewModel)actions.Items[0];
+                broken.ToField = "customers.Email";
+                broken.OutputDirectory = outputDirectory;
+
+                actions.AddActionCommand.Execute(null);
+                var working = (EmailActionViewModel)actions.Items[1];
+                working.SubjectTemplate = "Hi";
+                working.BodyTemplate = "<p>Hi</p>";
+                working.ToField = "customers.Email";
+                working.FromAddress = "sender@example.com";
+                working.OutputDirectory = outputDirectory;
+
+                await actions.RunAllCommand.ExecuteAsync(null);
+
+                Assert.Equal(2, actions.RunSummaries.Count);
+                Assert.True(actions.RunSummaries[0].HasFailures);
+                Assert.False(actions.RunSummaries[1].HasFailures);
+                Assert.Contains("2 succeeded", actions.RunSummaries[1].Outcome);
+                Assert.Contains("1 reported failures", actions.RunAllSummary);
+            }
+            finally
+            {
+                if (Directory.Exists(outputDirectory))
+                {
+                    Directory.Delete(outputDirectory, recursive: true);
+                }
+            }
+        }
     }
 
     [Fact]

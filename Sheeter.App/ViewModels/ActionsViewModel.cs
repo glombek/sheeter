@@ -17,13 +17,20 @@ namespace Sheeter.App.ViewModels;
 /// <see cref="ActionEntry.TypeId"/> discriminator with a human-friendly label to show instead.</summary>
 public sealed record ActionTypeOption(string TypeId, string DisplayName);
 
+/// <summary>One line of the "Run All Actions" summary — what an action did, in list order.</summary>
+public sealed record ActionRunSummary(string DisplayName, string Outcome, bool HasFailures);
+
 public partial class ActionsViewModel : ObservableObject
 {
+    private readonly JoinViewModel _joinViewModel;
     private readonly FilterViewModel _filterViewModel;
     private readonly ActionRegistry _actionRegistry;
     private readonly Dictionary<string, Func<IActionEditorViewModel>> _editorFactories;
 
     public ObservableCollection<IActionEditorViewModel> Items { get; } = [];
+
+    /// <summary>Per-action results of the last "Run All Actions" pass, in list order.</summary>
+    public ObservableCollection<ActionRunSummary> RunSummaries { get; } = [];
 
     public IReadOnlyList<ActionTypeOption> AvailableActionTypes { get; }
 
@@ -36,8 +43,17 @@ public partial class ActionsViewModel : ObservableObject
     [ObservableProperty]
     private string? _error;
 
-    public ActionsViewModel(FilterViewModel filterViewModel, ActionRegistry actionRegistry)
+    /// <summary>Headline result of the last "Run All Actions" pass (or the reason it couldn't
+    /// start). <see cref="RunSummaries"/> carries the per-action detail.</summary>
+    [ObservableProperty]
+    private string _runAllSummary = string.Empty;
+
+    [ObservableProperty]
+    private bool _isRunningAll;
+
+    public ActionsViewModel(JoinViewModel joinViewModel, FilterViewModel filterViewModel, ActionRegistry actionRegistry)
     {
+        _joinViewModel = joinViewModel;
         _filterViewModel = filterViewModel;
         _actionRegistry = actionRegistry;
 
@@ -82,6 +98,79 @@ public partial class ActionsViewModel : ObservableObject
         if (ReferenceEquals(SelectedAction, action))
         {
             SelectedAction = Items.FirstOrDefault();
+        }
+    }
+
+    /// <summary>Runs the whole pipeline in one pass — join, filter, then every configured action
+    /// in list order — which is PLAN.md's "Generate runs all configured actions against the
+    /// current MergeResult in one pass, with a per-action summary".
+    ///
+    /// The join and filter stages are driven through the very same commands their own tabs use,
+    /// so this can't diverge from what those tabs do; the join stage is skipped when there's
+    /// nothing to join (see <see cref="JoinViewModel.RequiresJoin"/>). A failing stage stops the
+    /// run — there'd be no rows to act on — but a failing *action* doesn't: each is reported in
+    /// <see cref="RunSummaries"/> and the rest still run, the same rule that governs a failing
+    /// row within one action.</summary>
+    [RelayCommand]
+    private async Task RunAll()
+    {
+        Error = null;
+        RunAllSummary = string.Empty;
+        RunSummaries.Clear();
+
+        if (Items.Count == 0)
+        {
+            Error = "Add at least one action to run.";
+            return;
+        }
+
+        if (_joinViewModel.RequiresJoin)
+        {
+            _joinViewModel.PreviewJoinCommand.Execute(null);
+            if (_joinViewModel.Error is not null)
+            {
+                Error = $"Join failed: {_joinViewModel.Error}";
+                return;
+            }
+        }
+
+        _filterViewModel.ApplyFilterCommand.Execute(null);
+        if (_filterViewModel.Error is not null)
+        {
+            Error = $"Filter failed: {_filterViewModel.Error}";
+            return;
+        }
+
+        var rows = _filterViewModel.FilteredResult;
+        if (rows is null)
+        {
+            Error = "The filter produced no result to run actions against.";
+            return;
+        }
+
+        IsRunningAll = true;
+        try
+        {
+            var failedActions = 0;
+            foreach (var item in Items)
+            {
+                var result = await item.RunAsync(rows, CancellationToken.None);
+                var outcome = $"{result.SucceededCount} succeeded, {result.Failures.Count} failed";
+                if (result.HasFailures)
+                {
+                    failedActions++;
+                    outcome += $" — {result.Failures[0].Message}";
+                }
+
+                RunSummaries.Add(new ActionRunSummary(item.DisplayName, outcome, result.HasFailures));
+            }
+
+            RunAllSummary = $"Ran {Items.Count} action(s) over {rows.Rows.Count} row(s)"
+                + (failedActions > 0 ? $" — {failedActions} reported failures" : ".");
+        }
+        finally
+        {
+            IsRunningAll = false;
         }
     }
 

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Sheeter.Core.Actions;
 using Sheeter.Core.Actions.Email;
+using Sheeter.Core.Model;
 using Sheeter.Core.Templating;
 
 namespace Sheeter.App.ViewModels;
@@ -192,53 +193,79 @@ public partial class EmailActionViewModel : ObservableObject, IActionEditorViewM
         }
     }
 
+    /// <summary>The Email tab's own Generate button — runs against the current filtered rows.
+    /// "Run All Actions" reaches the same code via <see cref="RunAsync"/>, so the two paths can't
+    /// drift apart in what they validate or how they report.</summary>
     [RelayCommand]
     private async Task Generate()
     {
-        Error = null;
-        Summary = string.Empty;
-
         var rows = _filterViewModel.FilteredResult;
         if (rows is null)
         {
             Error = "Apply a filter first to produce the rows to generate emails from.";
+            Summary = string.Empty;
             return;
         }
 
+        await RunAsync(rows, CancellationToken.None);
+    }
+
+    /// <summary>Returns the first validation problem with the current config, or null when it's
+    /// runnable.</summary>
+    private string? Validate()
+    {
         if (string.IsNullOrWhiteSpace(ToField))
         {
-            Error = "Choose which field holds each row's recipient address.";
-            return;
+            return "Choose which field holds each row's recipient address.";
         }
 
         if (string.IsNullOrWhiteSpace(FromAddress))
         {
-            Error = "Enter a From address.";
-            return;
+            return "Enter a From address.";
         }
 
         if (string.IsNullOrWhiteSpace(OutputDirectory))
         {
-            Error = "Choose an output folder for the generated .eml files.";
-            return;
+            return "Choose an output folder for the generated .eml files.";
         }
 
-        var entry = new ActionEntry { TypeId = EmailMergeAction.RegisteredTypeId, Config = BuildConfig() };
+        return null;
+    }
 
-        var action = _actionRegistry.CreateAction(entry);
+    public async Task<ActionRunResult> RunAsync(MergeResult rows, CancellationToken ct)
+    {
+        Error = null;
+        Summary = string.Empty;
+
+        var validationError = Validate();
+        if (validationError is not null)
+        {
+            Error = validationError;
+            return new ActionRunResult
+            {
+                ActionTypeId = EmailMergeAction.RegisteredTypeId,
+                SucceededCount = 0,
+                Failures = [new ActionRowFailure { RowIndex = null, Message = validationError }],
+            };
+        }
+
+        var action = _actionRegistry.CreateAction(
+            new ActionEntry { TypeId = EmailMergeAction.RegisteredTypeId, Config = BuildConfig() });
         var ctx = new ActionRunContext { TemplateRenderer = _templateRenderer, OutputDirectory = OutputDirectory };
 
         IsGenerating = true;
         try
         {
-            var result = await action.RunAsync(rows, ctx, CancellationToken.None);
+            var result = await action.RunAsync(rows, ctx, ct);
             Summary = $"{result.SucceededCount} succeeded, {result.Failures.Count} failed";
             if (result.HasFailures)
             {
                 Error = string.Join(
                     Environment.NewLine,
-                    result.Failures.Select(f => $"Row {f.RowIndex}: {f.Message}"));
+                    result.Failures.Select(f => f.RowIndex is null ? f.Message : $"Row {f.RowIndex}: {f.Message}"));
             }
+
+            return result;
         }
         finally
         {

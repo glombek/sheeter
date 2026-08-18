@@ -47,7 +47,7 @@ public partial class MainViewModel : ObservableObject
         DataSources = new DataSourcesViewModel();
         Join = new JoinViewModel(DataSources);
         Filter = new FilterViewModel(Join);
-        Actions = new ActionsViewModel(Filter, actionRegistry);
+        Actions = new ActionsViewModel(Join, Filter, actionRegistry);
     }
 
     /// <summary>Saves to the current project's file, or prompts via <see cref="SaveProjectAs"/>

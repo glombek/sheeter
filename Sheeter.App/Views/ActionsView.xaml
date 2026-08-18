@@ -30,6 +30,35 @@
                 <Button Content="Add Action" Command="{Binding AddActionCommand}" Padding="6,4" />
             </StackPanel>
 
+            <!-- Runs the whole pipeline: join, filter, then every configured action in order. -->
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button Content="▶  Run All Actions" Command="{Binding RunAllCommand}"
+                        ToolTip="Applies the join and filter, then runs every configured action in list order"
+                        Padding="6,8" FontWeight="Bold" />
+                <TextBlock Text="{Binding RunAllSummary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <ItemsControl ItemsSource="{Binding RunSummaries}" Margin="0,4,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,4">
+                                <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" FontSize="11" />
+                                <TextBlock Text="{Binding Outcome}" TextWrapping="Wrap" FontSize="11">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="Green" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasFailures}" Value="True">
+                                                    <Setter Property="Foreground" Value="Red" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
             <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Foreground="Red" TextWrapping="Wrap" Margin="0,0,0,4" />
 
             <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedAction}">

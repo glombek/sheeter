@@ -325,29 +325,58 @@ public partial class SpreadsheetExportActionViewModel : ObservableObject, IActio
         RefreshOutputPathPreview();
     }
 
+    /// <summary>The editor's own Export button — runs against the current filtered rows. "Run All
+    /// Actions" reaches the same code via <see cref="RunAsync"/>, so the two paths can't drift
+    /// apart in what they validate or how they report.</summary>
     [RelayCommand]
     private async Task Export()
     {
-        Error = null;
-        Summary = string.Empty;
-
         var rows = _filterViewModel.FilteredResult;
         if (rows is null)
         {
             Error = "Apply a filter first to produce the rows to export.";
+            Summary = string.Empty;
             return;
         }
 
+        await RunAsync(rows, CancellationToken.None);
+    }
+
+    /// <summary>Returns the first validation problem with the current config, or null when it's
+    /// runnable.</summary>
+    private string? Validate()
+    {
         if (string.IsNullOrWhiteSpace(OutputFilePath))
         {
-            Error = "Choose an output file for the exported spreadsheet.";
-            return;
+            return "Choose an output file for the exported spreadsheet.";
         }
 
         if (!Columns.Any(c => c.IsSelected))
         {
-            Error = "Select at least one column to export.";
-            return;
+            return "Select at least one column to export.";
+        }
+
+        var brokenColumn = Columns.FirstOrDefault(c => c.IsSelected && c.TemplateError is not null);
+        return brokenColumn is null
+            ? null
+            : $"Calculated column '{brokenColumn.Name}' has an invalid template: {brokenColumn.TemplateError}";
+    }
+
+    public async Task<ActionRunResult> RunAsync(MergeResult rows, CancellationToken ct)
+    {
+        Error = null;
+        Summary = string.Empty;
+
+        var validationError = Validate();
+        if (validationError is not null)
+        {
+            Error = validationError;
+            return new ActionRunResult
+            {
+                ActionTypeId = SpreadsheetExportAction.RegisteredTypeId,
+                SucceededCount = 0,
+                Failures = [new ActionRowFailure { RowIndex = null, Message = validationError }],
+            };
         }
 
         var action = _actionRegistry.CreateAction(BuildEntry());
@@ -360,7 +389,7 @@ public partial class SpreadsheetExportActionViewModel : ObservableObject, IActio
         IsExporting = true;
         try
         {
-            var result = await action.RunAsync(rows, ctx, CancellationToken.None);
+            var result = await action.RunAsync(rows, ctx, ct);
             Summary = $"{result.SucceededCount} row(s) exported, {result.Failures.Count} failed";
             if (result.HasFailures)
             {
@@ -370,6 +399,7 @@ public partial class SpreadsheetExportActionViewModel : ObservableObject, IActio
             }
 
             RefreshOutputPathPreview();
+            return result;
         }
         finally
         {

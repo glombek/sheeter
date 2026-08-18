@@ -141,6 +141,13 @@ public partial class JoinViewModel : ObservableObject
         RightKeyField = preserved is not null && RightAvailableColumns.Contains(preserved) ? preserved : null;
     }
 
+    /// <summary>True when more than one source is loaded, so a join has to actually be run before
+    /// the Filter stage has anything to work on — the single-source case passes straight through
+    /// (see <see cref="GetEffectiveMergeResult"/>). Used by "Run All Actions" to decide whether to
+    /// run the join stage at all, rather than firing it at one source and reporting a spurious
+    /// "select two loaded data sources" error.</summary>
+    public bool RequiresJoin => AvailableSources.Count(s => s.DataSource is not null) > 1;
+
     /// <summary>The <see cref="MergeResult"/> the Filter tab should operate on: the last computed
     /// join result, or a direct pass-through of the single loaded source when there's only one.</summary>
     public MergeResult? GetEffectiveMergeResult()
