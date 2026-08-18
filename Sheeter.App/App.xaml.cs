@@ -4,6 +4,7 @@ using Sheeter.App.FileAssociation;
 using Sheeter.App.ViewModels;
 using Sheeter.Core.Actions;
 using Sheeter.Core.Actions.Email;
+using Sheeter.Core.Actions.Export;
 
 namespace Sheeter.App;
 
@@ -24,6 +25,12 @@ public partial class App : Application
             TypeId = EmailMergeAction.RegisteredTypeId,
             ConfigType = typeof(EmailActionConfig),
             CreateAction = config => new EmailMergeAction((EmailActionConfig)config),
+        });
+        actionRegistry.Register(new ActionTypeRegistration
+        {
+            TypeId = SpreadsheetExportAction.RegisteredTypeId,
+            ConfigType = typeof(SpreadsheetExportActionConfig),
+            CreateAction = config => new SpreadsheetExportAction((SpreadsheetExportActionConfig)config),
         });
 
         var mainViewModel = new MainViewModel(actionRegistry);

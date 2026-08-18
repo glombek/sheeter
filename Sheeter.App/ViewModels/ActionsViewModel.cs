@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sheeter.Core.Actions;
 using Sheeter.Core.Actions.Email;
+using Sheeter.Core.Actions.Export;
 
 namespace Sheeter.App.ViewModels;
 
@@ -43,9 +44,15 @@ public partial class ActionsViewModel : ObservableObject
         _editorFactories = new Dictionary<string, Func<IActionEditorViewModel>>
         {
             [EmailMergeAction.RegisteredTypeId] = () => new EmailActionViewModel(_filterViewModel, _actionRegistry),
+            [SpreadsheetExportAction.RegisteredTypeId] = () =>
+                new SpreadsheetExportActionViewModel(_filterViewModel, _actionRegistry),
         };
 
-        AvailableActionTypes = [new ActionTypeOption(EmailMergeAction.RegisteredTypeId, "Email")];
+        AvailableActionTypes =
+        [
+            new ActionTypeOption(EmailMergeAction.RegisteredTypeId, "Email"),
+            new ActionTypeOption(SpreadsheetExportAction.RegisteredTypeId, "Spreadsheet Export"),
+        ];
         _selectedActionTypeIdToAdd = AvailableActionTypes.FirstOrDefault()?.TypeId;
     }
 

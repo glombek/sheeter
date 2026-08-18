@@ -1,4 +1,3 @@
-using System.Globalization;
 using ClosedXML.Excel;
 using Sheeter.Core.Model;
 
@@ -118,28 +117,5 @@ public static class ExcelDataSourceLoader
         }
     }
 
-    private static object? ParseText(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return null;
-        }
-
-        if (bool.TryParse(text, out var b))
-        {
-            return b;
-        }
-
-        if (double.TryParse(text, NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var d))
-        {
-            return d;
-        }
-
-        if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-        {
-            return dt;
-        }
-
-        return text;
-    }
+    private static object? ParseText(string text) => TextValueParser.Parse(text);
 }

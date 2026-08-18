@@ -1,0 +1,115 @@
+<UserControl x:Class="Sheeter.App.Views.SpreadsheetExportActionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
+             d:DesignHeight="600" d:DesignWidth="1000">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Output file -->
+        <Grid Grid.Row="0" Margin="0,0,0,8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="Output file (Scriban template)" FontWeight="Bold" />
+            <DockPanel Grid.Row="1" Margin="0,2,0,0">
+                <Button DockPanel.Dock="Right" Content="Browse..." Command="{Binding BrowseOutputFileCommand}" Margin="4,0,0,0" Padding="6,2" />
+                <TextBox Text="{Binding OutputFilePath, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" />
+            </DockPanel>
+            <TextBlock Grid.Row="2" Foreground="#666666" TextWrapping="Wrap" Margin="0,2,0,0"
+                       Text="Available in the file name: {{ Today }}, {{ Now }}, {{ RowCount }} — e.g. merged-{{ Today | date.to_string '%Y-%m-%d' }}.xlsx" />
+            <StackPanel Grid.Row="3" Margin="0,2,0,0">
+                <TextBlock Text="{Binding ResolvedOutputPathPreview, StringFormat='Resolves to: {0}'}"
+                           Foreground="#666666" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding PreviewError}" Foreground="Red" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Column list header + toolbar -->
+        <DockPanel Grid.Row="1" Margin="0,0,0,2">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Add Calculated Column" Command="{Binding AddCalculatedColumnCommand}" Padding="6,2" Margin="0,0,4,0" />
+                <Button Content="Remove" Command="{Binding RemoveCalculatedColumnCommand}" CommandParameter="{Binding SelectedColumn}"
+                        ToolTip="Removes the selected calculated column (source columns are excluded by unticking them)"
+                        Padding="6,2" Margin="0,0,4,0" />
+                <Button Content="▲" Command="{Binding MoveColumnUpCommand}" ToolTip="Move up" Width="24" Margin="0,0,2,0" />
+                <Button Content="▼" Command="{Binding MoveColumnDownCommand}" ToolTip="Move down" Width="24" Margin="0,0,4,0" />
+                <Button Content="All" Command="{Binding SelectAllColumnsCommand}" Padding="6,2" Margin="0,0,2,0" />
+                <Button Content="None" Command="{Binding SelectNoColumnsCommand}" Padding="6,2" />
+            </StackPanel>
+            <TextBlock Text="Columns (list order is the export order)" FontWeight="Bold" VerticalAlignment="Center" />
+        </DockPanel>
+
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Columns}" SelectedItem="{Binding SelectedColumn}"
+                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                  CanUserSortColumns="False" CanUserReorderColumns="False" HeadersVisibility="Column"
+                  GridLinesVisibility="Horizontal" RowHeaderWidth="0">
+            <DataGrid.Columns>
+                <DataGridCheckBoxColumn Header="✓" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="30" />
+
+                <DataGridTemplateColumn Header="Column" Width="220">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                     IsReadOnly="{Binding IsSourceColumn}" BorderThickness="0" Background="Transparent"
+                                     ToolTip="Header text. For a source column this is the merged field name and can't be changed." />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Formula (Scriban — blank for a source column)" Width="*">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBox Text="{Binding Template, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsCalculated}" FontFamily="Consolas"
+                                         BorderThickness="0" Background="Transparent" />
+                                <TextBlock Text="{Binding TemplateError}" Foreground="Red" TextWrapping="Wrap" FontSize="10" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Text" Width="40">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding KeepAsText, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding IsCalculated}" HorizontalAlignment="Center"
+                                      ToolTip="Write the calculated value as text, leaving values like 007 or 1-2 exactly as rendered" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="3" Foreground="#666666" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="A calculated column's formula renders per row against the merged fields, e.g. {{ Customers.Name }} or {{ Orders.Qty * Orders.Price }}." />
+
+        <!-- Sheet options + run -->
+        <DockPanel Grid.Row="4" Margin="0,8,0,0">
+            <TextBlock Text="Sheet name" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <TextBox Text="{Binding SheetName, UpdateSourceTrigger=PropertyChanged}" Width="140" VerticalAlignment="Center" />
+            <CheckBox Content="Include header row" IsChecked="{Binding IncludeHeaderRow}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <Button DockPanel.Dock="Right" Content="Export" Command="{Binding ExportCommand}"
+                    Padding="16,6" HorizontalAlignment="Right" />
+        </DockPanel>
+
+        <StackPanel Grid.Row="5" Margin="0,8,0,0">
+            <TextBlock Text="{Binding Summary}" />
+            <TextBlock Text="{Binding Error}" Foreground="Red" TextWrapping="Wrap" />
+        </StackPanel>
+    </Grid>
+</UserControl>
