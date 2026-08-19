@@ -131,6 +131,70 @@ Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an
    "Generate" runs all configured actions against the current `MergeResult` in one pass, with a per-action summary (rows processed, failures).
 5. Menu: **Save Project / Open Project** (`.shtr`), **Save Template As / Load Template**.
 
+## Distribution: CI/CD, install and update
+
+Everything so far assumes the app is run from a local build. Getting it onto a machine that isn't this one — and keeping it current — is its own piece of design, with one gotcha (below) that existing code will trip over if it isn't planned for.
+
+Repo is `github.com/glombek/sheeter`, single `main` branch, no CI yet, so **GitHub Actions + GitHub Releases** is the path of least resistance for both halves.
+
+### CI (build + test on every push/PR)
+
+- **`windows-latest` runner is mandatory**, not a preference: `Sheeter.App` and `Sheeter.App.Tests` both target `net8.0-windows` with `UseWPF`, so `dotnet build Sheeter.slnx` can't run on Linux even though `Sheeter.Core`/`Sheeter.Core.Tests` alone could.
+- `dotnet build Sheeter.slnx` + `dotnet test Sheeter.slnx` is the whole job. **The suite is headless-safe by construction** — per AGENTS.md the App tests never open a window or a dialog, they drive view models directly against real temp `.xlsx` fixtures — so no virtual display, no UI agent, no special runner config is needed.
+- **The live UI check stays a local, manual gate.** AGENTS.md requires launching the app and driving it for WPF changes; that is explicitly *not* something to attempt in CI. CI proves the logic, not the bindings — don't let a green pipeline become an argument for skipping the live check.
+- Worth failing the build on vulnerable packages (`dotnet list package --vulnerable --include-transitive`, or `-warnaserror:NU1901,NU1902,NU1903,NU1904`). That mechanises the existing "Scriban stays pinned to a current release" invariant instead of relying on someone noticing an `NU190x` warning scroll past.
+
+### Versioning
+
+One version number, set at build time from the release tag (`v1.2.3` → `-p:Version=1.2.3`), rather than a number checked into the csproj that drifts from what was actually shipped. It has to be the same number in three places or the update story breaks:
+
+- the assembly version the running app reports (what the update check compares against),
+- the Win32 version resource (Explorer's "Open with" picker already reads `AssemblyTitle`/`Product` from there — see Phase 5 follow-ups),
+- the GitHub Release tag that the update feed is keyed on.
+
+### Packaging: the actual decision
+
+| Option | Update story | Signing | Notes |
+|---|---|---|---|
+| **Velopack** *(recommended)* | Built in — delta updates, GitHub Releases as the feed, in-app `UpdateManager` | Optional | Per-user install to `%LocalAppData%`, no admin. Successor to Squirrel/Clowd.Squirrel. Adds a dependency, and is per-user only. |
+| **MSIX** | OS-native via App Installer | **Required**, even to sideload | Clean uninstall and *declarative* file associations — but see the conflict below. Self-signed means the user must install the cert first. |
+| **ClickOnce** | Built into `dotnet publish` | Optional | Cheapest to stand up, per-user, no admin. Dated UX and awkward file-association support. |
+| **Inno Setup / WiX MSI** | **None** — you write the updater yourself | Optional | Most control over the install UX, least help with the "updating" half of the requirement. |
+
+Velopack is the recommendation because it matches what the app already is: per-user throughout (HKCU file association, `%AppData%\Sheeter\settings.json`), no admin rights needed anywhere, and GitHub Releases is already the natural home.
+
+### The file-association gotcha (plan for this before packaging)
+
+`FileAssociationService.Register()` writes `Environment.ProcessPath` into `HKCU\Software\Classes\...\shell\open\command`, and Velopack/Squirrel-style installers put each version in its **own versioned folder** under `%LocalAppData%`. So the moment the app updates, the registered `.shtr` handler points at the previous version's directory — double-clicking a project either launches a stale build or fails outright, silently, until someone re-registers.
+
+Two ways out, decided at packaging time rather than discovered later:
+
+1. Register the installer's **stable stub launcher** path (the shim that always points at the current version) instead of `Environment.ProcessPath`, or
+2. **Re-register on every launch** when the recorded path no longer matches the running one — cheap, self-healing, and reuses the existing `IsAssociatedWithThisApp()` check.
+
+MSIX has the mirror-image version of this problem: it declares associations in its manifest, so `FileAssociationService`'s HKCU writes would need to become a no-op under MSIX rather than fighting the platform. Whichever is chosen, `AppSettingsStore` (`%AppData%\Sheeter\settings.json`, including the "don't ask again" flag) lives outside the install directory and survives updates as-is.
+
+### Runtime shape
+
+Self-contained (no "install .NET 8 first" step) at roughly 80–150 MB, versus framework-dependent at a few MB plus a runtime prerequisite. **Don't trim**: WPF's reflection-based XAML loading and `System.Text.Json`'s reflection-based serialization — including `ActionEntryJsonConverter`, which resolves an action's config CLR type from the registry at read time — are exactly the patterns trimming breaks, and it would fail at runtime on opening a saved project rather than at build time. ReadyToRun is a safe way to claw back startup time.
+
+### Update UX
+
+- Check in the background at startup and surface it quietly. The existing `MainViewModel.ShowConfirmation` transient-message mechanism is the right home for "Update available" — it doesn't need a new dialog system.
+- **Never restart to update mid-run.** Actions write real files (`.eml`, `.xlsx`) and a project may have unsaved config; an update that interrupts a run is the same class of mistake as an action firing without an explicit user trigger. Apply on next launch, or on an explicit "Restart and update".
+- Reuse `AppSettingsStore` for any update preference (e.g. don't auto-check), same as the file-association prompt flag.
+
+### Code signing — an open decision with a cost attached
+
+Unsigned means SmartScreen's "Windows protected your PC" on first run of *every new version*, until reputation accrues. Options: accept it (reasonable for a personal tool), Azure Trusted Signing (cheap monthly, needs org validation), or an OV/EV certificate (materially more expensive). This is a cost/identity call, not a technical one — it's listed under open decisions below rather than assumed either way.
+
+### Open decisions for this phase
+
+- Packaging tool (Velopack recommended, but MSIX/ClickOnce are live options).
+- Code signing: unsigned, Trusted Signing, or a purchased certificate.
+- Whether releases are cut from tags manually or on every merge to `main`.
+- Which of the two file-association fixes above to take.
+
 ## Milestones
 
 | Phase | Deliverable | Status |
@@ -143,6 +207,7 @@ Templates are also saved independently (`.scriban-html` / `.scriban-json`) so an
 | 6 | Webhook action (Core + config UI) | Not started |
 | 7 | Spreadsheet export action (Core + config UI) | Done |
 | 8 | Error surfacing, polish (Run All, preview paging, stale-result fix done) | In progress |
+| 9 | CI/CD, packaged install & in-app update (see "Distribution" above) | Not started |
 
 ### Phase 2 implementation notes
 
@@ -236,4 +301,5 @@ The pipeline was described as `DataSources → Join → Filter → Actions`, but
 - **Type coercion for gt/lt/date filters**: Excel cells can look like text but be numbers/dates — infer types at load time and let the user override per column rather than guessing per-filter.
 - **Join key ambiguity**: duplicate keys on the "right" source (one-to-many) — decide now whether that's an error, first-match, or row-multiplication, since it changes merge semantics.
 - **Template safety**: since templates are saved/loaded from disk and reusable, Scriban's default sandboxing (no arbitrary member access) should stay on rather than being relaxed for convenience.
+- **File association vs. versioned install directories**: `FileAssociationService` registers `Environment.ProcessPath`, which most auto-updating installers change on every update — decide how that's kept pointing at the current build *before* picking a packaging tool, not after the first update silently breaks double-click (see "Distribution" above).
 - **Action extensibility**: v1 uses an internal registry, not a true plugin loader. `IMergeAction` and the polymorphic action config serialization should stay stable enough that a future plugin loader can be added without breaking saved `.shtr` projects.
