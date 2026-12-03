@@ -1,10 +1,12 @@
 using System.Linq;
+using System.Net.Http;
 using System.Windows;
 using Sheeter.App.FileAssociation;
 using Sheeter.App.ViewModels;
 using Sheeter.Core.Actions;
 using Sheeter.Core.Actions.Email;
 using Sheeter.Core.Actions.Export;
+using Sheeter.Core.Actions.Webhook;
 
 namespace Sheeter.App;
 
@@ -15,6 +17,9 @@ namespace Sheeter.App;
 /// </summary>
 public partial class App : Application
 {
+    /// <summary>Shared by every webhook run so connections are reused rather than exhausted.</summary>
+    private static readonly HttpClient WebhookHttpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -31,6 +36,12 @@ public partial class App : Application
             TypeId = SpreadsheetExportAction.RegisteredTypeId,
             ConfigType = typeof(SpreadsheetExportActionConfig),
             CreateAction = config => new SpreadsheetExportAction((SpreadsheetExportActionConfig)config),
+        });
+        actionRegistry.Register(new ActionTypeRegistration
+        {
+            TypeId = WebhookMergeAction.RegisteredTypeId,
+            ConfigType = typeof(WebhookActionConfig),
+            CreateAction = config => new WebhookMergeAction((WebhookActionConfig)config, WebhookHttpClient),
         });
 
         var mainViewModel = new MainViewModel(actionRegistry);

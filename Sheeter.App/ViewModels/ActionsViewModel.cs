@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Sheeter.Core.Actions;
 using Sheeter.Core.Actions.Email;
 using Sheeter.Core.Actions.Export;
+using Sheeter.Core.Actions.Webhook;
 
 namespace Sheeter.App.ViewModels;
 
@@ -62,12 +63,14 @@ public partial class ActionsViewModel : ObservableObject
             [EmailMergeAction.RegisteredTypeId] = () => new EmailActionViewModel(_filterViewModel, _actionRegistry),
             [SpreadsheetExportAction.RegisteredTypeId] = () =>
                 new SpreadsheetExportActionViewModel(_filterViewModel, _actionRegistry),
+            [WebhookMergeAction.RegisteredTypeId] = () => new WebhookActionViewModel(_filterViewModel, _actionRegistry),
         };
 
         AvailableActionTypes =
         [
             new ActionTypeOption(EmailMergeAction.RegisteredTypeId, "Email"),
             new ActionTypeOption(SpreadsheetExportAction.RegisteredTypeId, "Spreadsheet Export"),
+            new ActionTypeOption(WebhookMergeAction.RegisteredTypeId, "Webhook"),
         ];
         _selectedActionTypeIdToAdd = AvailableActionTypes.FirstOrDefault()?.TypeId;
     }
