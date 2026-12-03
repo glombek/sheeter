@@ -61,12 +61,71 @@
             </ListView.View>
         </ListView>
 
-        <GroupBox Grid.Row="2" Header="Preview" Margin="0,8,0,0">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedSource.LoadError}" Foreground="Red" Margin="4" />
-                <DataGrid ItemsSource="{Binding SelectedSource.PreviewTable}" AutoGenerateColumns="True"
-                          IsReadOnly="True" AutoGeneratingColumn="PreviewGrid_AutoGeneratingColumn" />
-            </DockPanel>
-        </GroupBox>
+        <Grid Grid.Row="2" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <GroupBox Grid.Column="0" Header="Column types" Margin="0,0,8,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Foreground="#666666" TextWrapping="Wrap" Margin="4"
+                               Text="Types are worked out from the data. Change one if it's wrong, e.g. so a greater-than filter compares numbers. ⚠ marks columns with mixed values." />
+                    <DataGrid ItemsSource="{Binding SelectedSource.Columns}" AutoGenerateColumns="False"
+                              CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="" Width="22">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="⚠" Foreground="#C77700" HorizontalAlignment="Center"
+                                                   ToolTip="{Binding MixedValuesNote}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasMixedValues}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Column" Binding="{Binding Name, Mode=OneWay}" Width="*" IsReadOnly="True" />
+                            <DataGridTemplateColumn Header="Type" Width="110">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding AllTypes}"
+                                                  SelectedItem="{Binding Type, UpdateSourceTrigger=PropertyChanged}">
+                                            <ComboBox.Style>
+                                                <Style TargetType="ComboBox">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsOverridden}" Value="True">
+                                                            <Setter Property="FontWeight" Value="Bold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ComboBox.Style>
+                                        </ComboBox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Inferred" Binding="{Binding InferredType, Mode=OneWay}" Width="70" IsReadOnly="True" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </GroupBox>
+
+            <GroupBox Grid.Column="1" Header="Preview">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedSource.LoadError}" Foreground="Red" Margin="4" />
+                    <DataGrid ItemsSource="{Binding SelectedSource.PreviewTable}" AutoGenerateColumns="True"
+                              IsReadOnly="True" AutoGeneratingColumn="PreviewGrid_AutoGeneratingColumn" />
+                </DockPanel>
+            </GroupBox>
+        </Grid>
     </Grid>
 </UserControl>

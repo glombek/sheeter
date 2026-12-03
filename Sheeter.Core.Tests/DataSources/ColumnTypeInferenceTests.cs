@@ -47,4 +47,20 @@ public class ColumnTypeInferenceTests
         var type = ColumnTypeInference.Infer([1.0, null, 2.0]);
         Assert.Equal(ColumnType.Number, type);
     }
+
+    [Fact]
+    public void IsMixed_DifferentKindsOfValues_IsTrue()
+    {
+        Assert.True(ColumnTypeInference.IsMixed([1.0, "n/a", null, 2.0]));
+        Assert.True(ColumnTypeInference.IsMixed([new DateTime(2024, 1, 1), "soon"]));
+    }
+
+    [Fact]
+    public void IsMixed_OneKindOfValueOrBlanks_IsFalse()
+    {
+        Assert.False(ColumnTypeInference.IsMixed([1.0, null, 2L, 3]));
+        Assert.False(ColumnTypeInference.IsMixed(["a", "b"]));
+        Assert.False(ColumnTypeInference.IsMixed([null, null]));
+        Assert.False(ColumnTypeInference.IsMixed([]));
+    }
 }

@@ -77,8 +77,11 @@ public static class ExcelDataSourceLoader
         var columns = new ColumnInfo[columnCount];
         for (var c = 0; c < columnCount; c++)
         {
-            var columnValues = parsedValues.Select(row => row[c]);
-            columns[c] = new ColumnInfo(columnNames[c], ColumnTypeInference.Infer(columnValues));
+            var columnValues = parsedValues.Select(row => row[c]).ToList();
+            columns[c] = new ColumnInfo(columnNames[c], ColumnTypeInference.Infer(columnValues))
+            {
+                HasMixedValues = ColumnTypeInference.IsMixed(columnValues),
+            };
         }
 
         var rows = new List<IReadOnlyDictionary<string, object?>>(dataRows.Count);
