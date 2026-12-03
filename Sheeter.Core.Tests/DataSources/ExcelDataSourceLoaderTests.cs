@@ -63,6 +63,27 @@ public class ExcelDataSourceLoaderTests : IDisposable
     }
 
     [Fact]
+    public void Load_FlagsColumnsWithMixedValues()
+    {
+        WriteWorkbook(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Id";
+            sheet.Cell(1, 2).Value = "Amount";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = 100;
+            sheet.Cell(3, 1).Value = 2;
+            sheet.Cell(3, 2).SetValue("n/a");
+        });
+
+        var dataSource = ExcelDataSourceLoader.Load(_filePath, "Sheet1", "Orders");
+
+        var amount = dataSource.Columns.Single(c => c.Name == "Amount");
+        Assert.Equal(ColumnType.String, amount.Type);
+        Assert.True(amount.HasMixedValues);
+        Assert.False(dataSource.Columns.Single(c => c.Name == "Id").HasMixedValues);
+    }
+
+    [Fact]
     public void Load_InfersDateColumn_EvenWhenStoredAsText()
     {
         WriteWorkbook(sheet =>

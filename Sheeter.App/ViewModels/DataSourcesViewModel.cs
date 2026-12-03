@@ -40,11 +40,13 @@ public partial class DataSourcesViewModel : ObservableObject
         foreach (var entry in e.OldItems?.OfType<DataSourceEntry>() ?? [])
         {
             entry.PropertyChanged -= OnSourceEntryPropertyChanged;
+            entry.ColumnTypesChanged -= OnSourceColumnTypesChanged;
         }
 
         foreach (var entry in e.NewItems?.OfType<DataSourceEntry>() ?? [])
         {
             entry.PropertyChanged += OnSourceEntryPropertyChanged;
+            entry.ColumnTypesChanged += OnSourceColumnTypesChanged;
         }
 
         RaiseSourceDataChanged();
@@ -57,6 +59,10 @@ public partial class DataSourcesViewModel : ObservableObject
             RaiseSourceDataChanged();
         }
     }
+
+    // A changed column type changes how the join and filter compare values, so it re-runs them
+    // just like a reload does.
+    private void OnSourceColumnTypesChanged(object? sender, EventArgs e) => RaiseSourceDataChanged();
 
     private void RaiseSourceDataChanged()
     {
@@ -184,8 +190,9 @@ public partial class DataSourcesViewModel : ObservableObject
         }
     }
 
-    /// <summary>Captures every loaded source as a re-openable reference (file/sheet + any column
-    /// type overrides) — the rows themselves are re-read from disk on load, never saved.</summary>
+    /// <summary>Captures every loaded source as a re-openable reference (file/sheet + every
+    /// column's current type, overridden or inferred) — the rows themselves are re-read from disk
+    /// on load, never saved.</summary>
     public IReadOnlyList<DataSourceDefinition> BuildDefinitions() =>
         Sources
             .Where(s => s.DataSource is not null)
@@ -230,6 +237,7 @@ public partial class DataSourcesViewModel : ObservableObject
         foreach (var entry in Sources)
         {
             entry.PropertyChanged -= OnSourceEntryPropertyChanged;
+            entry.ColumnTypesChanged -= OnSourceColumnTypesChanged;
         }
 
         Sources.Clear();
@@ -251,16 +259,9 @@ public partial class DataSourcesViewModel : ObservableObject
                 }
             }
 
-            if (definition.ColumnTypeOverrides is not null && entry.DataSource is not null)
-            {
-                foreach (var column in entry.DataSource.Columns)
-                {
-                    if (definition.ColumnTypeOverrides.TryGetValue(column.Name, out var type))
-                    {
-                        column.Type = type;
-                    }
-                }
-            }
+            // Saved projects hold every column's type; only the ones that differ from what's
+            // inferred now are kept as overrides (and survive a later reload or "Replace…").
+            entry.SetTypeOverrides(definition.ColumnTypeOverrides);
 
             Sources.Add(entry);
         }
