@@ -329,13 +329,13 @@ public class ActionsViewModelTests
     public void LoadFrom_UnsupportedTypeId_SkipsItAndSetsANonFatalError()
     {
         var actions = Create();
-        var entry = new ActionEntry { TypeId = "webhook.post", Config = new UnsupportedConfig() };
+        var entry = new ActionEntry { TypeId = "future.action", Config = new UnsupportedConfig() };
 
         actions.LoadFrom([entry]);
 
         Assert.Empty(actions.Items);
         Assert.NotNull(actions.Error);
-        Assert.Contains("webhook.post", actions.Error);
+        Assert.Contains("future.action", actions.Error);
     }
 
     private sealed class UnsupportedConfig : ActionConfig
