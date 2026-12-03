@@ -35,6 +35,8 @@ public partial class ActionsViewModel : ObservableObject
     public IReadOnlyList<ActionTypeOption> AvailableActionTypes { get; }
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(MoveActionUpCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MoveActionDownCommand))]
     private IActionEditorViewModel? _selectedAction;
 
     [ObservableProperty]
@@ -56,6 +58,13 @@ public partial class ActionsViewModel : ObservableObject
         _joinViewModel = joinViewModel;
         _filterViewModel = filterViewModel;
         _actionRegistry = actionRegistry;
+
+        // Adding, removing or moving an action changes whether the selection can move.
+        Items.CollectionChanged += (_, _) =>
+        {
+            MoveActionUpCommand.NotifyCanExecuteChanged();
+            MoveActionDownCommand.NotifyCanExecuteChanged();
+        };
 
         _editorFactories = new Dictionary<string, Func<IActionEditorViewModel>>
         {
@@ -99,6 +108,31 @@ public partial class ActionsViewModel : ObservableObject
         {
             SelectedAction = Items.FirstOrDefault();
         }
+    }
+
+    /// <summary>Moves the selected action one place earlier. List order is the order "Run All
+    /// Actions" runs them in, and the order they're saved in.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveActionUp))]
+    private void MoveActionUp() => MoveSelectedAction(-1);
+
+    private bool CanMoveActionUp() => SelectedAction is not null && Items.IndexOf(SelectedAction) > 0;
+
+    [RelayCommand(CanExecute = nameof(CanMoveActionDown))]
+    private void MoveActionDown() => MoveSelectedAction(1);
+
+    private bool CanMoveActionDown() =>
+        SelectedAction is not null && Items.IndexOf(SelectedAction) is var index && index >= 0 && index < Items.Count - 1;
+
+    private void MoveSelectedAction(int offset)
+    {
+        var index = SelectedAction is null ? -1 : Items.IndexOf(SelectedAction);
+        var target = index + offset;
+        if (index < 0 || target < 0 || target >= Items.Count)
+        {
+            return;
+        }
+
+        Items.Move(index, target);
     }
 
     /// <summary>Runs the whole pipeline in one pass — join, filter, then every configured action

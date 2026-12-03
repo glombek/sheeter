@@ -341,4 +341,117 @@ public class ActionsViewModelTests
     private sealed class UnsupportedConfig : ActionConfig
     {
     }
+
+    private static ActionsViewModel CreateWithThreeEmailActions()
+    {
+        var actions = Create();
+        foreach (var subject in new[] { "First", "Second", "Third" })
+        {
+            actions.AddActionCommand.Execute(null);
+            ((EmailActionViewModel)actions.Items[^1]).SubjectTemplate = subject;
+        }
+
+        return actions;
+    }
+
+    private static string[] Subjects(ActionsViewModel actions) =>
+        actions.Items.Cast<EmailActionViewModel>().Select(e => e.SubjectTemplate).ToArray();
+
+    [Fact]
+    public void MoveActionUpAndDown_ReordersTheSelectedActionAndKeepsItSelected()
+    {
+        var actions = CreateWithThreeEmailActions();
+        var third = actions.Items[2];
+        actions.SelectedAction = third;
+
+        actions.MoveActionUpCommand.Execute(null);
+        Assert.Equal(["First", "Third", "Second"], Subjects(actions));
+        Assert.Same(third, actions.SelectedAction);
+
+        actions.MoveActionUpCommand.Execute(null);
+        Assert.Equal(["Third", "First", "Second"], Subjects(actions));
+
+        actions.MoveActionDownCommand.Execute(null);
+        Assert.Equal(["First", "Third", "Second"], Subjects(actions));
+    }
+
+    [Fact]
+    public void MoveAction_IsDisabledAtTheEndsOfTheListAndWithNoSelection()
+    {
+        var actions = CreateWithThreeEmailActions();
+
+        actions.SelectedAction = actions.Items[0];
+        Assert.False(actions.MoveActionUpCommand.CanExecute(null));
+        Assert.True(actions.MoveActionDownCommand.CanExecute(null));
+
+        actions.SelectedAction = actions.Items[2];
+        Assert.True(actions.MoveActionUpCommand.CanExecute(null));
+        Assert.False(actions.MoveActionDownCommand.CanExecute(null));
+
+        actions.SelectedAction = null;
+        Assert.False(actions.MoveActionUpCommand.CanExecute(null));
+        Assert.False(actions.MoveActionDownCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Reordering_IsKeptThroughSaveAndOpen()
+    {
+        var actions = CreateWithThreeEmailActions();
+        actions.SelectedAction = actions.Items[2];
+        actions.MoveActionUpCommand.Execute(null);
+
+        var reopened = Create();
+        reopened.LoadFrom(actions.BuildActionEntries());
+
+        Assert.Equal(["First", "Third", "Second"], Subjects(reopened));
+    }
+
+    [Fact]
+    public async Task RunAll_RunsTheActionsInTheirReorderedOrder()
+    {
+        var (actions, join, _, customers, orders) = CreateWithTwoLoadedSources();
+        var outputDirectory = Path.Combine(Path.GetTempPath(), "sheeter-runall-order-" + Guid.NewGuid());
+
+        using (customers)
+        using (orders)
+        {
+            try
+            {
+                join.LeftSource = join.AvailableSources[0];
+                join.RightSource = join.AvailableSources[1];
+                join.LeftKeyField = "Id";
+                join.RightKeyField = "CustomerId";
+
+                // Added broken first, then moved below the working one.
+                actions.AddActionCommand.Execute(null);
+                var broken = (EmailActionViewModel)actions.Items[0];
+                broken.ToField = "customers.Email";
+                broken.OutputDirectory = outputDirectory;
+
+                actions.AddActionCommand.Execute(null);
+                var working = (EmailActionViewModel)actions.Items[1];
+                working.SubjectTemplate = "Hi";
+                working.BodyTemplate = "<p>Hi</p>";
+                working.ToField = "customers.Email";
+                working.FromAddress = "sender@example.com";
+                working.OutputDirectory = outputDirectory;
+
+                actions.SelectedAction = working;
+                actions.MoveActionUpCommand.Execute(null);
+
+                await actions.RunAllCommand.ExecuteAsync(null);
+
+                Assert.Equal(2, actions.RunSummaries.Count);
+                Assert.False(actions.RunSummaries[0].HasFailures);
+                Assert.True(actions.RunSummaries[1].HasFailures);
+            }
+            finally
+            {
+                if (Directory.Exists(outputDirectory))
+                {
+                    Directory.Delete(outputDirectory, recursive: true);
+                }
+            }
+        }
+    }
 }
