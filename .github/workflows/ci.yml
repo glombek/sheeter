@@ -3,6 +3,7 @@
 # The live UI check in AGENTS.md stays a local, manual step; a green run doesn't replace it.
 name: CI
 
+# Pushing a v1.2.3 tag also runs this, building with that version (see Directory.Build.props).
 on:
   push:
   pull_request:
@@ -32,8 +33,22 @@ jobs:
       - name: Restore
         run: dotnet restore Sheeter.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all "-p:WarningsAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904"
 
+      # A v1.2.3 tag builds as 1.2.3; anything else keeps Directory.Build.props' 0.0.0-dev.
+      - name: Version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?)$') {
+            "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
+            Write-Host "Building version $($Matches[1])"
+          } else {
+            Write-Host 'Not a version tag; building as 0.0.0-dev'
+          }
+
       - name: Build
-        run: dotnet build Sheeter.slnx --no-restore -c Release
+        shell: pwsh
+        run: |
+          $versionArgs = if ($env:VERSION) { @("-p:Version=$env:VERSION") } else { @() }
+          dotnet build Sheeter.slnx --no-restore -c Release @versionArgs
 
       # Headless-safe: the tests never open a window or a dialog.
       - name: Test
