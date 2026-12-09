@@ -35,7 +35,22 @@ public partial class JoinViewModel : ObservableObject
     public ObservableCollection<string> RightAvailableColumns { get; } = [];
 
     public IReadOnlyList<JoinType> JoinTypes { get; } = Enum.GetValues<JoinType>();
-    public IReadOnlyList<DuplicateKeyMode> DuplicateKeyModes { get; } = Enum.GetValues<DuplicateKeyMode>();
+
+    /// <summary>The duplicate-key choices with a readable label and what each one does, so the
+    /// one-to-many behaviour is a deliberate choice rather than an unexplained enum name.</summary>
+    public IReadOnlyList<DuplicateKeyModeOption> DuplicateKeyModeOptions { get; } =
+    [
+        new(DuplicateKeyMode.RowMultiplication, "One row per match",
+            "If a key appears more than once on the right, the left row is repeated once for each matching right row."),
+        new(DuplicateKeyMode.FirstMatch, "First match only",
+            "If a key appears more than once on the right, only the first matching right row is used; the others are ignored."),
+        new(DuplicateKeyMode.Error, "Stop with an error",
+            "If a key appears more than once on the right, the join stops and says how many keys are duplicated."),
+    ];
+
+    /// <summary>What the chosen duplicate-key behaviour does, shown under the picker.</summary>
+    public string DuplicateKeyModeHelp =>
+        DuplicateKeyModeOptions.FirstOrDefault(o => o.Mode == DuplicateKeyMode)?.Help ?? string.Empty;
 
     [ObservableProperty]
     private DataSourceEntry? _leftSource;
@@ -53,6 +68,7 @@ public partial class JoinViewModel : ObservableObject
     private JoinType _joinType = JoinType.Inner;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DuplicateKeyModeHelp))]
     private DuplicateKeyMode _duplicateKeyMode = DuplicateKeyMode.RowMultiplication;
 
     [ObservableProperty]
@@ -349,3 +365,6 @@ public partial class JoinViewModel : ObservableObject
             : qualifiedField;
     }
 }
+
+/// <summary>One choice in the Join tab's duplicate-key picker.</summary>
+public sealed record DuplicateKeyModeOption(DuplicateKeyMode Mode, string Label, string Help);

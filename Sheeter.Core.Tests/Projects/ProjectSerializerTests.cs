@@ -109,6 +109,23 @@ public class ProjectSerializerTests
     }
 
     [Fact]
+    public void Deserialize_AJoinSavedBeforeDuplicateKeyModeExisted_DefaultsToRowMultiplication()
+    {
+        var registry = FakeMergeAction.CreateRegistry();
+        var json = System.Text.Json.Nodes.JsonNode.Parse(ProjectSerializer.Serialize(MakeProject(), registry))!;
+        var join = json["join"]!.AsObject();
+        var nested = join["left"]!["node"]!.AsObject();
+        Assert.True(join.Remove("duplicateKeyMode"));
+        Assert.True(nested.Remove("duplicateKeyMode"));
+
+        var restored = ProjectSerializer.Deserialize(json.ToJsonString(), registry);
+
+        Assert.Equal(DuplicateKeyMode.RowMultiplication, restored.Join!.DuplicateKeyMode);
+        var nestedRestored = Assert.IsType<NestedJoinSourceDefinition>(restored.Join.Left);
+        Assert.Equal(DuplicateKeyMode.RowMultiplication, nestedRestored.Node.DuplicateKeyMode);
+    }
+
+    [Fact]
     public void Serialize_UsesCamelCasePropertyNames()
     {
         var registry = FakeMergeAction.CreateRegistry();

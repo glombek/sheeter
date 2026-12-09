@@ -54,9 +54,12 @@
             </GroupBox>
 
             <GroupBox Grid.Column="2" Header="Options" Margin="4,0,4,0">
-                <StackPanel Margin="4">
+                <StackPanel Margin="4" Width="220">
                     <ComboBox ItemsSource="{Binding JoinTypes}" SelectedItem="{Binding JoinType}" Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding DuplicateKeyModes}" SelectedItem="{Binding DuplicateKeyMode}" />
+                    <TextBlock Text="When a right-side key is duplicated" Foreground="#666666" TextWrapping="Wrap" Margin="0,2,0,2" />
+                    <ComboBox ItemsSource="{Binding DuplicateKeyModeOptions}" DisplayMemberPath="Label"
+                              SelectedValuePath="Mode" SelectedValue="{Binding DuplicateKeyMode}" />
+                    <TextBlock Text="{Binding DuplicateKeyModeHelp}" Foreground="#666666" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0" />
                 </StackPanel>
             </GroupBox>
 
