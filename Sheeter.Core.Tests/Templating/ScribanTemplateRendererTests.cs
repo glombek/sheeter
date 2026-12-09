@@ -57,6 +57,22 @@ public class ScribanTemplateRendererTests
         Assert.Equal("Hi Alice", result);
     }
 
+    [Theory]
+    [InlineData("Name", "Name")]
+    [InlineData("First Name", "First_Name")]
+    [InlineData("Customers.First Name", "Customers.First_Name")]
+    [InlineData("Order Details.Unit.Price", "Order_Details.Unit_Price")]
+    [InlineData("2024 Sales.Q1-Total", "_2024_Sales.Q1_Total")]
+    public void ToTemplateReference_MatchesHowRenderExposesTheField(string fieldName, string expected)
+    {
+        var reference = ScribanTemplateRenderer.ToTemplateReference(fieldName);
+
+        Assert.Equal(expected, reference);
+        Assert.Equal(
+            "[Alice]",
+            _renderer.Render($"[{{{{ {reference} }}}}]", new Dictionary<string, object?> { [fieldName] = "Alice" }));
+    }
+
     [Fact]
     public void Render_UnqualifiedReferenceToDottedField_RendersEmpty()
     {

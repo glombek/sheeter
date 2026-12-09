@@ -47,13 +47,52 @@ public sealed class WebhookMergeAction : IMergeAction
             return $"Choose a method: {string.Join(", ", SupportedMethods)}.";
         }
 
-        if (config.Headers.Any(h => string.IsNullOrWhiteSpace(h.Name) && !string.IsNullOrWhiteSpace(h.Value)))
+        // A hand-edited project can carry nulls where the editor never writes them; they mean
+        // "nothing here", not a crash.
+        var headers = config.Headers ?? [];
+        if (headers.Any(h => h is not null && string.IsNullOrWhiteSpace(h.Name) && !string.IsNullOrWhiteSpace(h.Value)))
         {
             return "Every header with a value needs a name.";
         }
 
+        foreach (var (name, value) in NamedHeaders(config))
+        {
+            if (!IsHttpToken(name))
+            {
+                return $"\"{name}\" isn't a valid header name: use letters, digits and - only (no spaces or colons).";
+            }
+
+            if (ManagedHeaders.Contains(name))
+            {
+                return $"The {name} header is set automatically and can't be changed.";
+            }
+
+            if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)
+                && !MediaTypeHeaderValue.TryParse(value, out _))
+            {
+                return $"\"{value}\" isn't a valid Content-Type, e.g. application/json.";
+            }
+        }
+
         return null;
     }
+
+    /// <summary>Headers the HTTP stack sets from the request itself; sending a different value
+    /// would corrupt the request.</summary>
+    private static readonly HashSet<string> ManagedHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Content-Length", "Host", "Transfer-Encoding", "Connection",
+    };
+
+    /// <summary>Every header with a name, trimmed, with a null value read as empty.</summary>
+    private static IEnumerable<(string Name, string Value)> NamedHeaders(WebhookActionConfig config) =>
+        (config.Headers ?? [])
+            .Where(h => h is not null && !string.IsNullOrWhiteSpace(h.Name))
+            .Select(h => (h.Name.Trim(), h.Value ?? string.Empty));
+
+    /// <summary>RFC 9110 token: the characters allowed in a header name.</summary>
+    private static bool IsHttpToken(string name) =>
+        name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c));
 
     public async Task<ActionRunResult> RunAsync(MergeResult rows, ActionRunContext ctx, CancellationToken ct)
     {
@@ -139,16 +178,18 @@ public sealed class WebhookMergeAction : IMergeAction
             Content = new StringContent(json, Encoding.UTF8, "application/json"),
         };
 
-        foreach (var header in _config.Headers.Where(h => !string.IsNullOrWhiteSpace(h.Name)))
+        foreach (var (name, value) in NamedHeaders(_config))
         {
-            var name = header.Name.Trim();
             if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
             {
-                request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(header.Value);
+                // Validate has already checked it parses.
+                request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(value);
             }
-            else if (!request.Headers.TryAddWithoutValidation(name, header.Value))
+            else if (!request.Headers.TryAddWithoutValidation(name, value)
+                && !request.Content.Headers.TryAddWithoutValidation(name, value))
             {
-                request.Content.Headers.TryAddWithoutValidation(name, header.Value);
+                // Never send without a header the user asked for (it may be the auth token).
+                throw new ActionException($"The {name} header couldn't be added to the request.");
             }
         }
 

@@ -234,6 +234,88 @@ public class WebhookMergeActionTests
         Assert.Contains(expected, failure.Message);
     }
 
+    [Theory]
+    [InlineData("X Api Key", "valid header name")]
+    [InlineData("Authorization:", "valid header name")]
+    [InlineData("Content-Length", "set automatically")]
+    [InlineData("host", "set automatically")]
+    public async Task InvalidHeaderName_ReturnsABatchFailureAndSendsNothing(string name, string expected)
+    {
+        var action = Action(new WebhookActionConfig
+        {
+            Url = "https://example.com/hook",
+            Headers = [new WebhookHeader { Name = name, Value = "secret" }],
+        });
+
+        var result = await action.RunAsync(JoinedRows(), Context(), CancellationToken.None);
+
+        Assert.Empty(_handler.Requests);
+        var failure = Assert.Single(result.Failures);
+        Assert.Null(failure.RowIndex);
+        Assert.Contains(expected, failure.Message);
+    }
+
+    [Theory]
+    [InlineData(ActionScope.PerRow)]
+    [InlineData(ActionScope.Batch)]
+    public async Task InvalidContentType_IsOneBatchFailureNotOnePerRow(ActionScope scope)
+    {
+        var action = Action(new WebhookActionConfig
+        {
+            Url = "https://example.com/hook",
+            Scope = scope,
+            Headers = [new WebhookHeader { Name = "Content-Type", Value = "not a media type" }],
+        });
+
+        var result = await action.RunAsync(JoinedRows(), Context(), CancellationToken.None);
+
+        Assert.Empty(_handler.Requests);
+        var failure = Assert.Single(result.Failures);
+        Assert.Null(failure.RowIndex);
+        Assert.Contains("Content-Type", failure.Message);
+    }
+
+    [Fact]
+    public async Task NullHeadersFromAHandEditedProject_AreTreatedAsEmpty()
+    {
+        var noHeaders = Action(new WebhookActionConfig { Url = "https://example.com/hook", Headers = null! });
+        var result = await noHeaders.RunAsync(JoinedRows(), Context(), CancellationToken.None);
+        Assert.Empty(result.Failures);
+        Assert.Equal(2, result.SucceededCount);
+
+        _handler.Requests.Clear();
+        var nullParts = Action(new WebhookActionConfig
+        {
+            Url = "https://example.com/hook",
+            Headers =
+            [
+                null!,
+                new WebhookHeader { Name = null!, Value = null! },
+                new WebhookHeader { Name = "X-Empty", Value = null! },
+            ],
+        });
+        result = await nullParts.RunAsync(JoinedRows(), Context(), CancellationToken.None);
+
+        Assert.Empty(result.Failures);
+        Assert.Equal(2, _handler.Requests.Count);
+        Assert.Equal(string.Empty, _handler.Requests[0].Headers["X-Empty"]);
+    }
+
+    [Fact]
+    public void Deserialize_NullHeaderFields_ValidatesWithoutThrowing()
+    {
+        var json = """
+            { "dataSources": [], "actions": [ { "typeId": "webhook.post", "config": {
+                "url": "https://example.com/hook", "method": null, "bodyTemplate": null,
+                "headers": [ null, { "name": null, "value": null } ] } } ] }
+            """;
+
+        var config = Assert.IsType<WebhookActionConfig>(ProjectSerializer.Deserialize(json, Registry()).Actions[0].Config);
+
+        Assert.Contains("method", WebhookMergeAction.Validate(config));
+        Assert.Null(WebhookMergeAction.Validate(new WebhookActionConfig { Url = config.Url, Headers = config.Headers }));
+    }
+
     [Fact]
     public async Task Cancellation_StopsTheRun()
     {
