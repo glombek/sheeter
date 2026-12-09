@@ -87,9 +87,18 @@ public partial class WebhookActionViewModel : ObservableObject, IActionEditorVie
 
     public bool IsBatch => Scope == ActionScope.Batch;
 
+    /// <summary>Batch preview only: how many rows rendered and are in the previewed body.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewPositionLabel))]
+    private int _batchPreviewRowCount;
+
     public string PreviewPositionLabel => PreviewRowCount == 0
         ? "No rows"
-        : IsBatch ? $"All {PreviewRowCount} rows" : $"Row {PreviewRowIndex + 1} of {PreviewRowCount}";
+        : IsBatch
+            ? BatchPreviewRowCount == PreviewRowCount
+                ? $"All {PreviewRowCount} rows"
+                : $"{BatchPreviewRowCount} of {PreviewRowCount} rows"
+            : $"Row {PreviewRowIndex + 1} of {PreviewRowCount}";
 
     public WebhookActionViewModel(FilterViewModel filterViewModel, ActionRegistry actionRegistry)
     {
@@ -135,13 +144,14 @@ public partial class WebhookActionViewModel : ObservableObject, IActionEditorVie
     }
 
     /// <summary>Inserts <c>{{ Field }}</c> for a merged field into the body template, written so
-    /// the value comes out as valid JSON whatever it holds.</summary>
+    /// the value comes out as valid JSON whatever it holds. The field is written the way the
+    /// renderer exposes it ("First Name" as First_Name), so the reference resolves.</summary>
     [RelayCommand]
     private void InsertField(string? field)
     {
         if (!string.IsNullOrEmpty(field))
         {
-            BodyTemplate += $"{{{{ {field} | object.to_json }}}}";
+            BodyTemplate += $"{{{{ {ScribanTemplateRenderer.ToTemplateReference(field)} | object.to_json }}}}";
         }
     }
 
@@ -179,6 +189,7 @@ public partial class WebhookActionViewModel : ObservableObject, IActionEditorVie
         RenderedPreview = null;
 
         var rows = _filterViewModel.GetRowsForActions()?.Rows;
+        BatchPreviewRowCount = rows?.Count ?? 0;
         PreviewRowCount = rows?.Count ?? 0;
         if (rows is null || rows.Count == 0)
         {
@@ -197,6 +208,7 @@ public partial class WebhookActionViewModel : ObservableObject, IActionEditorVie
             if (IsBatch)
             {
                 var bodies = new List<JsonNode?>();
+                var problems = new List<string>();
                 for (var i = 0; i < rows.Count; i++)
                 {
                     try
@@ -206,10 +218,18 @@ public partial class WebhookActionViewModel : ObservableObject, IActionEditorVie
                     catch (Exception ex) when (ex is TemplateException or ActionException)
                     {
                         // Mirrors the run: a broken row is left out of the batch and reported.
-                        PreviewError = $"Row {i}: {ex.Message}";
+                        // Numbered from 1, like the "Row 1 of N" per-row preview.
+                        problems.Add($"Row {i + 1}: {ex.Message}");
                     }
                 }
 
+                if (problems.Count > 0)
+                {
+                    PreviewError = $"{problems.Count} of {rows.Count} row(s) would be left out:"
+                        + Environment.NewLine + string.Join(Environment.NewLine, problems);
+                }
+
+                BatchPreviewRowCount = bodies.Count;
                 RenderedPreview = WebhookPayloadBuilder.ToJson(WebhookPayloadBuilder.BuildBatch(config, bodies), indented: true);
             }
             else
@@ -226,7 +246,7 @@ public partial class WebhookActionViewModel : ObservableObject, IActionEditorVie
 
     private WebhookActionConfig BuildConfig() => new()
     {
-        Url = Url.Trim(),
+        Url = (Url ?? string.Empty).Trim(),
         Method = Method,
         Headers = Headers
             .Where(h => !string.IsNullOrWhiteSpace(h.Name) || !string.IsNullOrWhiteSpace(h.Value))
@@ -246,15 +266,16 @@ public partial class WebhookActionViewModel : ObservableObject, IActionEditorVie
             return;
         }
 
-        Url = config.Url;
-        Method = Methods.FirstOrDefault(m => m.Equals(config.Method, StringComparison.OrdinalIgnoreCase)) ?? config.Method;
+        // A hand-edited project can carry nulls the editor never writes; read them as empty.
+        Url = config.Url ?? string.Empty;
+        Method = Methods.FirstOrDefault(m => m.Equals(config.Method, StringComparison.OrdinalIgnoreCase)) ?? config.Method ?? "POST";
         Headers.Clear();
-        foreach (var header in config.Headers)
+        foreach (var header in (config.Headers ?? []).Where(h => h is not null))
         {
-            Headers.Add(new WebhookHeaderEntry { Name = header.Name, Value = header.Value });
+            Headers.Add(new WebhookHeaderEntry { Name = header.Name ?? string.Empty, Value = header.Value ?? string.Empty });
         }
 
-        BodyTemplate = config.BodyTemplate;
+        BodyTemplate = config.BodyTemplate ?? string.Empty;
         Scope = config.Scope;
         BatchWrapperProperty = config.BatchWrapperProperty;
     }

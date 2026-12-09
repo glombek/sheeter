@@ -176,4 +176,89 @@ public class WebhookActionViewModelTests
 
         Assert.Equal("{ \"name\": {{ customers.Name | object.to_json }}", webhook.BodyTemplate);
     }
+
+    [Fact]
+    public void InsertField_ANameWithSpaces_InsertsAReferenceThatRenders()
+    {
+        var customers = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "First Name";
+            sheet.Cell(2, 1).Value = "Alice";
+        });
+        using (customers)
+        {
+            var dataSources = new DataSourcesViewModel();
+            dataSources.AddDataSource(customers.Path);
+            var filter = new FilterViewModel(new JoinViewModel(dataSources));
+            filter.ApplyFilterCommand.Execute(null);
+            var webhook = new WebhookActionViewModel(filter, Registry(new RecordingHttpMessageHandler()));
+            var field = Assert.Single(webhook.AvailableFields);
+
+            webhook.BodyTemplate = "{ \"name\": ";
+            webhook.InsertFieldCommand.Execute(field);
+            webhook.BodyTemplate += " }";
+            webhook.PreviewCommand.Execute(null);
+
+            Assert.DoesNotContain(" Name", webhook.BodyTemplate);
+            Assert.Null(webhook.PreviewError);
+            Assert.Equal("Alice", JsonNode.Parse(webhook.RenderedPreview!)!["name"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public void Preview_Batch_ReportsEveryFailingRowFromOneAndCountsOnlyTheRowsSent()
+    {
+        var (webhook, _, customers) = CreateWithRows(new RecordingHttpMessageHandler());
+        using (customers)
+        {
+            // Every row's Name is text, so writing it bare is invalid JSON for both rows.
+            webhook.BodyTemplate = "{ \"name\": {{ Name }} }";
+            webhook.Scope = ActionScope.Batch;
+
+            webhook.PreviewCommand.Execute(null);
+
+            Assert.Contains("2 of 2 row(s)", webhook.PreviewError);
+            Assert.Contains("Row 1:", webhook.PreviewError);
+            Assert.Contains("Row 2:", webhook.PreviewError);
+            Assert.DoesNotContain("Row 0:", webhook.PreviewError);
+            Assert.Equal("0 of 2 rows", webhook.PreviewPositionLabel);
+
+            webhook.BodyTemplate = "{ \"total\": {{ Total }} }";
+            webhook.PreviewCommand.Execute(null);
+
+            Assert.Null(webhook.PreviewError);
+            Assert.Equal("All 2 rows", webhook.PreviewPositionLabel);
+        }
+    }
+
+    [Fact]
+    public void LoadFrom_NullsFromAHandEditedProject_AreReadAsEmpty()
+    {
+        var webhook = CreateWithoutRows(new RecordingHttpMessageHandler());
+
+        webhook.LoadFrom(new ActionEntry
+        {
+            TypeId = WebhookMergeAction.RegisteredTypeId,
+            Config = new WebhookActionConfig
+            {
+                Url = null!,
+                Method = null!,
+                BodyTemplate = null!,
+                Headers = [null!, new WebhookHeader { Name = null!, Value = "v" }],
+            },
+        });
+
+        Assert.Equal(string.Empty, webhook.Url);
+        Assert.Equal("POST", webhook.Method);
+        Assert.Equal(string.Empty, webhook.BodyTemplate);
+        var header = Assert.Single(webhook.Headers);
+        Assert.Equal((string.Empty, "v"), (header.Name, header.Value));
+
+        webhook.LoadFrom(new ActionEntry
+        {
+            TypeId = WebhookMergeAction.RegisteredTypeId,
+            Config = new WebhookActionConfig { Url = "https://example.com", Headers = null! },
+        });
+        Assert.Empty(webhook.Headers);
+    }
 }
