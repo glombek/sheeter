@@ -41,6 +41,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string? _savedMessage;
 
+    /// <summary>"Sheeter 1.2.3" — the version is what an update check compares against, so it's
+    /// shown where it's easy to read off.</summary>
+    public string WindowTitle { get; } = $"Sheeter {AppVersion.Current}";
+
     public MainViewModel(ActionRegistry actionRegistry)
     {
         _actionRegistry = actionRegistry;

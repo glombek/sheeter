@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    One version for every project. Local builds are an obvious dev build; CI passes the release
+    tag's version instead (v1.2.3 -> -p:Version=1.2.3), which sets the assembly, file and product
+    versions together, so Explorer, the app and the GitHub Release all agree.
+  -->
+  <PropertyGroup>
+    <Version>0.0.0-dev</Version>
+    <!-- Keep the product version exactly the tag ("1.2.3", not "1.2.3+commit"). -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>
