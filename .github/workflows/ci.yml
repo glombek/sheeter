@@ -1,0 +1,47 @@
+# Builds and tests the whole solution on every push and pull request.
+# Windows is required: Sheeter.App and Sheeter.App.Tests target net8.0-windows (WPF).
+# The live UI check in AGENTS.md stays a local, manual step; a green run doesn't replace it.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The apps target .NET 8; Sheeter.slnx needs a newer SDK (9.0.200+) to build.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      # Fails on any known-vulnerable package, direct or transitive (NU1901-NU1904), which
+      # enforces AGENTS.md's "Scriban stays pinned to a current release" rule.
+      - name: Restore
+        run: dotnet restore Sheeter.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all "-p:WarningsAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904"
+
+      - name: Build
+        run: dotnet build Sheeter.slnx --no-restore -c Release
+
+      # Headless-safe: the tests never open a window or a dialog.
+      - name: Test
+        run: dotnet test Sheeter.slnx --no-build -c Release --logger "trx;LogFilePrefix=results"
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: '**/TestResults/*.trx'
