@@ -394,6 +394,87 @@ public class ActionsViewModelTests
     }
 
     [Fact]
+    public void MoveAction_CanExecuteRefreshesWhenRemovingAnotherActionLeavesTheSelectionLast()
+    {
+        var actions = CreateWithThreeEmailActions();
+        actions.SelectedAction = actions.Items[1];
+        Assert.True(actions.MoveActionDownCommand.CanExecute(null));
+        var downChanged = 0;
+        actions.MoveActionDownCommand.CanExecuteChanged += (_, _) => downChanged++;
+
+        actions.RemoveActionCommand.Execute(actions.Items[2]);
+
+        Assert.True(downChanged > 0);
+        Assert.False(actions.MoveActionDownCommand.CanExecute(null));
+        Assert.True(actions.MoveActionUpCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task RunAll_WhileRunning_MovingIsDisabledAndChangingTheListDoesNotBreakTheRun()
+    {
+        using var workbook = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Email";
+            sheet.Cell(2, 1).Value = "alice@example.com";
+        });
+        var dataSources = new DataSourcesViewModel();
+        dataSources.AddDataSource(workbook.Path);
+        var join = new JoinViewModel(dataSources);
+        var actions = new ActionsViewModel(join, new FilterViewModel(join), new ActionRegistry());
+
+        var release = new TaskCompletionSource();
+        var first = new BlockingEditor("First", release.Task);
+        var second = new BlockingEditor("Second", Task.CompletedTask);
+        actions.Items.Add(first);
+        actions.Items.Add(second);
+        actions.SelectedAction = second;
+        Assert.True(actions.MoveActionUpCommand.CanExecute(null));
+        var upChanged = 0;
+        actions.MoveActionUpCommand.CanExecuteChanged += (_, _) => upChanged++;
+
+        var run = actions.RunAllCommand.ExecuteAsync(null);
+
+        // The first action is now awaiting, part-way through the loop.
+        Assert.True(actions.IsRunningAll);
+        Assert.True(upChanged > 0);
+        Assert.False(actions.MoveActionUpCommand.CanExecute(null));
+        Assert.False(actions.MoveActionDownCommand.CanExecute(null));
+
+        // Even a change that doesn't go through the move commands mustn't break the loop.
+        actions.Items.Move(1, 0);
+        release.SetResult();
+        await run;
+
+        Assert.Null(actions.Error);
+        Assert.Equal(["First", "Second"], actions.RunSummaries.Select(r => r.DisplayName));
+        Assert.Equal(1, first.Runs);
+        Assert.Equal(1, second.Runs);
+        Assert.False(actions.IsRunningAll);
+        Assert.True(actions.MoveActionDownCommand.CanExecute(null));
+    }
+
+    /// <summary>An editor whose run waits on <c>gate</c>, so a test can act mid-"Run All".</summary>
+    private sealed class BlockingEditor(string displayName, Task gate) : IActionEditorViewModel
+    {
+        public string DisplayName => displayName;
+
+        public int Runs { get; private set; }
+
+        public ActionEntry BuildEntry() => new() { TypeId = "test.blocking", Config = new UnsupportedConfig() };
+
+        public void LoadFrom(ActionEntry entry)
+        {
+        }
+
+        public async Task<ActionRunResult> RunAsync(Sheeter.Core.Model.MergeResult rows, CancellationToken ct)
+        {
+            await gate;
+            Runs++;
+            return new ActionRunResult { ActionTypeId = "test.blocking", SucceededCount = rows.Rows.Count, Failures = [] };
+        }
+    }
+
+    [Fact]
     public void Reordering_IsKeptThroughSaveAndOpen()
     {
         var actions = CreateWithThreeEmailActions();

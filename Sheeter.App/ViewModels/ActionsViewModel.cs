@@ -50,7 +50,11 @@ public partial class ActionsViewModel : ObservableObject
     [ObservableProperty]
     private string _runAllSummary = string.Empty;
 
+    /// <summary>True while "Run All Actions" is working through the list; the list can't be
+    /// reordered meanwhile.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(MoveActionUpCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MoveActionDownCommand))]
     private bool _isRunningAll;
 
     public ActionsViewModel(JoinViewModel joinViewModel, FilterViewModel filterViewModel, ActionRegistry actionRegistry)
@@ -115,13 +119,13 @@ public partial class ActionsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanMoveActionUp))]
     private void MoveActionUp() => MoveSelectedAction(-1);
 
-    private bool CanMoveActionUp() => SelectedAction is not null && Items.IndexOf(SelectedAction) > 0;
+    private bool CanMoveActionUp() => !IsRunningAll && SelectedAction is not null && Items.IndexOf(SelectedAction) > 0;
 
     [RelayCommand(CanExecute = nameof(CanMoveActionDown))]
     private void MoveActionDown() => MoveSelectedAction(1);
 
     private bool CanMoveActionDown() =>
-        SelectedAction is not null && Items.IndexOf(SelectedAction) is var index && index >= 0 && index < Items.Count - 1;
+        !IsRunningAll && SelectedAction is not null && Items.IndexOf(SelectedAction) is var index && index >= 0 && index < Items.Count - 1;
 
     private void MoveSelectedAction(int offset)
     {
@@ -182,8 +186,11 @@ public partial class ActionsViewModel : ObservableObject
         IsRunningAll = true;
         try
         {
+            // A snapshot, so the list changing while an action is awaited (e.g. one being
+            // removed) can't break the loop; the run covers the actions as they were at the start.
+            var toRun = Items.ToList();
             var failedActions = 0;
-            foreach (var item in Items)
+            foreach (var item in toRun)
             {
                 var result = await item.RunAsync(rows, CancellationToken.None);
                 var outcome = $"{result.SucceededCount} succeeded, {result.Failures.Count} failed";
@@ -196,7 +203,7 @@ public partial class ActionsViewModel : ObservableObject
                 RunSummaries.Add(new ActionRunSummary(item.DisplayName, outcome, result.HasFailures));
             }
 
-            RunAllSummary = $"Ran {Items.Count} action(s) over {rows.Rows.Count} row(s)"
+            RunAllSummary = $"Ran {toRun.Count} action(s) over {rows.Rows.Count} row(s)"
                 + (failedActions > 0 ? $" — {failedActions} reported failures" : ".");
         }
         finally
