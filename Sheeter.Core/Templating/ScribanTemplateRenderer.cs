@@ -71,6 +71,20 @@ public sealed class ScribanTemplateRenderer : ITemplateRenderer
     }
 
     /// <summary>
+    /// How a template refers to a field: the same normalization <see cref="Render"/> applies
+    /// when it exposes the field, so <c>"Customers.First Name"</c> becomes
+    /// <c>Customers.First_Name</c>. Use this wherever a field name is written into a template
+    /// for the user (e.g. an "insert field" button) so the inserted reference actually resolves.
+    /// </summary>
+    public static string ToTemplateReference(string fieldName)
+    {
+        var dotIndex = fieldName.IndexOf('.');
+        return dotIndex < 0
+            ? NormalizeIdentifier(fieldName)
+            : $"{NormalizeIdentifier(fieldName[..dotIndex])}.{NormalizeIdentifier(fieldName[(dotIndex + 1)..])}";
+    }
+
+    /// <summary>
     /// Column names come from spreadsheet headers and can contain spaces or other characters
     /// that aren't valid in a bare Scriban reference (<c>{{ Customer Name }}</c> fails to parse).
     /// Non-identifier characters are replaced with underscores so every field is reachable as a

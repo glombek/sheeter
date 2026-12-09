@@ -14,6 +14,9 @@
         <DataTemplate DataType="{x:Type vm:SpreadsheetExportActionViewModel}">
             <views:SpreadsheetExportActionView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:WebhookActionViewModel}">
+            <views:WebhookActionView />
+        </DataTemplate>
     </UserControl.Resources>
     <Grid Margin="8">
         <Grid.ColumnDefinitions>
