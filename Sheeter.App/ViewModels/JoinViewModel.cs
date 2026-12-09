@@ -35,7 +35,6 @@ public partial class JoinViewModel : ObservableObject
     public ObservableCollection<string> RightAvailableColumns { get; } = [];
 
     public IReadOnlyList<JoinType> JoinTypes { get; } = Enum.GetValues<JoinType>();
-    public IReadOnlyList<DuplicateKeyMode> DuplicateKeyModes { get; } = Enum.GetValues<DuplicateKeyMode>();
 
     /// <summary>The duplicate-key choices with a readable label and what each one does, so the
     /// one-to-many behaviour is a deliberate choice rather than an unexplained enum name.</summary>
