@@ -11,6 +11,8 @@
     <PackageReference Include="Markdig" Version="1.3.2" />
     <PackageReference Include="MimeKit" Version="4.17.0" />
     <PackageReference Include="Scriban" Version="7.2.5" />
+    <!-- MimeKit only asks for 8.0.1, which has known vulnerabilities; pin the patched release. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
   </ItemGroup>
 
 </Project>
