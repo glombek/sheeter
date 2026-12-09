@@ -61,6 +61,15 @@
 
             <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Foreground="Red" TextWrapping="Wrap" Margin="0,0,0,4" />
 
+            <!-- List order is the order Run All runs the actions in. -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="▲" Command="{Binding MoveActionUpCommand}" ToolTip="Move up (runs earlier)" Width="24" Margin="0,0,2,0" />
+                    <Button Content="▼" Command="{Binding MoveActionDownCommand}" ToolTip="Move down (runs later)" Width="24" />
+                </StackPanel>
+                <TextBlock Text="Actions (run in this order)" FontWeight="Bold" VerticalAlignment="Center" />
+            </DockPanel>
+
             <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedAction}">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
