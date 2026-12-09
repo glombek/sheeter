@@ -11,7 +11,7 @@ public static class AppVersion
     public static string Current { get; } = Format(
         typeof(AppVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
 
-    public static bool IsDevBuild => Current.EndsWith("-dev", StringComparison.OrdinalIgnoreCase);
+    public static bool IsDevBuild => Current == DevVersion;
 
     /// <summary>The informational version without any "+build metadata" suffix.</summary>
     public static string Format(string? informationalVersion)

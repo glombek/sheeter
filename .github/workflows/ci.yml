@@ -33,11 +33,12 @@ jobs:
       - name: Restore
         run: dotnet restore Sheeter.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all "-p:WarningsAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904"
 
-      # A v1.2.3 tag builds as 1.2.3; anything else keeps Directory.Build.props' 0.0.0-dev.
+      # A v1.2.3 (or v1.2.3-beta.1) tag builds as 1.2.3; anything else, including v1.2.3.4 and
+      # V1.2.3, keeps Directory.Build.props' 0.0.0-dev. -cmatch, as -match ignores case.
       - name: Version
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?)$') {
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') {
             "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
             Write-Host "Building version $($Matches[1])"
           } else {
