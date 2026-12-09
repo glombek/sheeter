@@ -11,7 +11,7 @@ namespace Sheeter.App.Tests.ViewModels;
 public class DataSourcesViewModelTests
 {
     [Fact]
-    public void BuildDefinitions_CapturesFileSheetAndColumnTypesForEachLoadedSource()
+    public void BuildDefinitions_CapturesFileAndSheetForEachLoadedSource_WithoutInferredTypes()
     {
         using var workbook = new WorkbookFile(sheet =>
         {
@@ -31,8 +31,8 @@ public class DataSourcesViewModelTests
         Assert.Equal("customers", definition.Name);
         Assert.Equal(workbook.Path, definition.FilePath);
         Assert.Equal("Sheet1", definition.SheetName);
-        Assert.Equal(ColumnType.Number, definition.ColumnTypeOverrides!["Id"]);
-        Assert.Equal(ColumnType.String, definition.ColumnTypeOverrides!["Name"]);
+        // Nothing was overridden, so there are no types to save: they're inferred again on open.
+        Assert.Null(definition.ColumnTypeOverrides);
     }
 
     [Fact]
@@ -153,10 +153,33 @@ public class DataSourcesViewModelTests
         viewModel.AddDataSource(original.Path);
         var entry = viewModel.Sources[0];
 
+        Assert.NotEmpty(entry.Columns);
+
         viewModel.ReplaceFile(entry, "C:\\still-does-not-exist.xlsx");
 
         Assert.NotNull(entry.LoadError);
         Assert.Null(entry.DataSource);
+        Assert.Null(entry.PreviewTable);
+        // The previous file's columns (and their type pickers) go with its data.
+        Assert.Empty(entry.Columns);
+    }
+
+    [Fact]
+    public void Load_WithNoSheetSelected_ClearsThePreviousDataAndColumns()
+    {
+        using var workbook = new WorkbookFile(sheet => sheet.Cell(1, 1).Value = "Id");
+        var viewModel = new DataSourcesViewModel();
+        viewModel.AddDataSource(workbook.Path);
+        var entry = viewModel.Sources[0];
+        Assert.NotEmpty(entry.Columns);
+
+        entry.SelectedSheetName = null;
+        entry.Load();
+
+        Assert.Equal("Select a sheet first.", entry.LoadError);
+        Assert.Null(entry.DataSource);
+        Assert.Null(entry.PreviewTable);
+        Assert.Empty(entry.Columns);
     }
 
     [Fact]
@@ -286,6 +309,94 @@ public class DataSourcesViewModelTests
 
         Assert.Equal(ColumnType.Number, entry.Columns.Single(c => c.Name == "Qty").Type);
         Assert.Equal(ColumnType.Number, entry.DataSource!.Columns.Single(c => c.Name == "Qty").Type);
+    }
+
+    [Fact]
+    public void AnOverride_IsKeptWhileItsColumnIsMissing_AndReappliedWhenItComesBack()
+    {
+        using var original = QuantitiesWorkbook();
+        using var withoutQty = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Item";
+            sheet.Cell(2, 1).Value = "Apple";
+        });
+        using var withQtyAgain = QuantitiesWorkbook(third: "unknown");
+        var viewModel = new DataSourcesViewModel();
+        viewModel.AddDataSource(original.Path);
+        var entry = viewModel.Sources[0];
+        entry.Columns.Single(c => c.Name == "Qty").Type = ColumnType.Number;
+
+        viewModel.ReplaceFile(entry, withoutQty.Path);
+
+        Assert.DoesNotContain(entry.Columns, c => c.Name == "Qty");
+        Assert.Equal(ColumnType.Number, entry.TypeOverrides["Qty"]);
+        // Saved too, so it isn't lost by saving the project while the column is missing.
+        Assert.Equal(ColumnType.Number, viewModel.BuildDefinitions()[0].ColumnTypeOverrides!["Qty"]);
+
+        viewModel.ReplaceFile(entry, withQtyAgain.Path);
+
+        var qty = entry.Columns.Single(c => c.Name == "Qty");
+        Assert.Equal(ColumnType.Number, qty.Type);
+        Assert.True(qty.IsOverridden);
+        Assert.Equal(ColumnType.Number, entry.DataSource!.Columns.Single(c => c.Name == "Qty").Type);
+    }
+
+    [Fact]
+    public void Reopening_AfterTheWorkbookChanges_InfersUnoverriddenColumnsAgain_AndKeepsOverrides()
+    {
+        using var workbook = QuantitiesWorkbook(); // Qty has an "n/a", so it's read as text
+        var viewModel = new DataSourcesViewModel();
+        viewModel.AddDataSource(workbook.Path);
+        viewModel.Sources[0].Columns.Single(c => c.Name == "Item").Type = ColumnType.Number;
+        Assert.Equal(ColumnType.String, viewModel.Sources[0].Columns.Single(c => c.Name == "Qty").Type);
+
+        var definitions = viewModel.BuildDefinitions();
+        Assert.Equal(["Item"], definitions[0].ColumnTypeOverrides!.Keys);
+
+        // The spreadsheet is updated: the "n/a" becomes a number, so Qty now infers as a number.
+        using (var file = new ClosedXML.Excel.XLWorkbook(workbook.Path))
+        {
+            file.Worksheet(1).Cell(4, 2).Value = 11;
+            file.Save();
+        }
+
+        var reopened = new DataSourcesViewModel();
+        reopened.LoadFrom(definitions);
+
+        var qty = reopened.Sources[0].Columns.Single(c => c.Name == "Qty");
+        Assert.Equal(ColumnType.Number, qty.InferredType);
+        Assert.Equal(ColumnType.Number, qty.Type);
+        Assert.False(qty.IsOverridden);
+        var item = reopened.Sources[0].Columns.Single(c => c.Name == "Item");
+        Assert.Equal(ColumnType.Number, item.Type);
+        Assert.True(item.IsOverridden);
+        Assert.Equal(["Item"], reopened.Sources[0].TypeOverrides.Keys);
+    }
+
+    [Fact]
+    public void LoadFrom_AnOlderProjectSavingEveryColumnsType_KeepsOnlyTheOnesThatDifferAsOverrides()
+    {
+        using var workbook = QuantitiesWorkbook();
+        var viewModel = new DataSourcesViewModel();
+
+        viewModel.LoadFrom([
+            new DataSourceDefinition
+            {
+                Name = "quantities",
+                FilePath = workbook.Path,
+                SheetName = "Sheet1",
+                ColumnTypeOverrides = new Dictionary<string, ColumnType>
+                {
+                    ["Item"] = ColumnType.String, // matches what's inferred
+                    ["Qty"] = ColumnType.Number, // differs from the inferred text
+                },
+            },
+        ]);
+
+        var entry = viewModel.Sources[0];
+        Assert.Equal(["Qty"], entry.TypeOverrides.Keys);
+        Assert.Equal(ColumnType.Number, entry.Columns.Single(c => c.Name == "Qty").Type);
+        Assert.False(entry.Columns.Single(c => c.Name == "Item").IsOverridden);
     }
 
     [Fact]

@@ -111,6 +111,17 @@ public partial class DataSourceEntry : ObservableObject
         }
     }
 
+    // Whenever there's no loaded data (a failed load or "Replace…", or no sheet to load), the
+    // "Column types" list empties with it, rather than showing the previous file's columns with
+    // pickers that no longer affect anything. The overrides themselves are kept for the next load.
+    partial void OnDataSourceChanged(DataSource? value)
+    {
+        if (value is null)
+        {
+            Columns.Clear();
+        }
+    }
+
     partial void OnSelectedSheetNameChanged(string? value)
     {
         if (value is not null)
@@ -124,6 +135,8 @@ public partial class DataSourceEntry : ObservableObject
         if (string.IsNullOrWhiteSpace(SelectedSheetName))
         {
             LoadError = "Select a sheet first.";
+            DataSource = null;
+            PreviewTable = null;
             return;
         }
 
@@ -151,7 +164,6 @@ public partial class DataSourceEntry : ObservableObject
             LoadError = ex.Message;
             DataSource = null;
             PreviewTable = null;
-            Columns.Clear();
         }
     }
 }
