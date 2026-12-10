@@ -10,7 +10,22 @@
              set as the header by PreviewGrid_AutoGeneratingColumn). -->
         <DataTemplate x:Key="ColumnTypeHeaderTemplate">
             <StackPanel>
-                <TextBlock Text="{Binding Name}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Name}" />
+                    <!-- Shown whatever type is picked, so a mixed column stays flagged after it's overridden. -->
+                    <TextBlock Text="&#x26A0;" Margin="4,0,0,0" ToolTip="{Binding MixedValuesNote}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasMixedValues}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
                 <ComboBox ItemsSource="{Binding Options}" DisplayMemberPath="DisplayText"
                           SelectedItem="{Binding SelectedOption, UpdateSourceTrigger=PropertyChanged}"
                           ToolTip="{Binding MixedValuesNote}" Margin="0,2,0,0" MinWidth="90">
@@ -23,6 +38,12 @@
                             </Style.Triggers>
                         </Style>
                     </ComboBox.Style>
+                    <!-- Only the picked value is bold when overridden, not the dropdown's items. -->
+                    <ComboBox.ItemContainerStyle>
+                        <Style TargetType="ComboBoxItem">
+                            <Setter Property="FontWeight" Value="Normal" />
+                        </Style>
+                    </ComboBox.ItemContainerStyle>
                 </ComboBox>
             </StackPanel>
         </DataTemplate>

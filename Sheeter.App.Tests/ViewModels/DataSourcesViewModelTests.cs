@@ -264,7 +264,7 @@ public class DataSourcesViewModelTests
             ["\u26A0 String (inferred)", "Number", "Date", "Boolean"],
             qty.Options.Select(o => o.DisplayText));
         Assert.Equal([ColumnType.String], qty.Options.Where(o => o.IsInferred).Select(o => o.Type));
-        Assert.Equal("\u26A0 String (inferred)", qty.SelectedOption.DisplayText);
+        Assert.Equal("\u26A0 String (inferred)", qty.SelectedOption!.DisplayText);
 
         var item = columns.Single(c => c.Name == "Item");
         Assert.Equal(
@@ -289,7 +289,7 @@ public class DataSourcesViewModelTests
         Assert.Equal(
             ["String", "Number (inferred)", "Date", "Boolean"],
             qty.Options.Select(o => o.DisplayText));
-        Assert.Equal("Number (inferred)", qty.SelectedOption.DisplayText);
+        Assert.Equal("Number (inferred)", qty.SelectedOption!.DisplayText);
     }
 
     [Fact]
@@ -306,7 +306,7 @@ public class DataSourcesViewModelTests
         qty.SelectedOption = qty.Options.Single(o => o.Type == ColumnType.Number);
 
         Assert.Equal(ColumnType.Number, qty.Type);
-        Assert.Equal("Number", qty.SelectedOption.DisplayText);
+        Assert.Equal("Number", qty.SelectedOption!.DisplayText);
         Assert.True(qty.IsOverridden);
         Assert.Contains(nameof(ColumnTypeEntry.SelectedOption), changed);
         Assert.Equal(ColumnType.Number, entry.TypeOverrides["Qty"]);
@@ -481,6 +481,32 @@ public class DataSourcesViewModelTests
         Assert.Equal(["Qty"], entry.TypeOverrides.Keys);
         Assert.Equal(ColumnType.Number, entry.Columns.Single(c => c.Name == "Qty").Type);
         Assert.False(entry.Columns.Single(c => c.Name == "Item").IsOverridden);
+    }
+
+    [Fact]
+    public void LoadFrom_AnUndefinedTypeOverride_IsIgnored_AndKeepsTheInferredType()
+    {
+        using var workbook = QuantitiesWorkbook();
+        var viewModel = new DataSourcesViewModel();
+
+        // e.g. a hand-edited project file with a number that isn't a ColumnType.
+        viewModel.LoadFrom([
+            new DataSourceDefinition
+            {
+                Name = "quantities",
+                FilePath = workbook.Path,
+                SheetName = "Sheet1",
+                ColumnTypeOverrides = new Dictionary<string, ColumnType> { ["Qty"] = (ColumnType)99 },
+            },
+        ]);
+
+        var entry = viewModel.Sources[0];
+        var qty = entry.Columns.Single(c => c.Name == "Qty");
+        Assert.Null(entry.LoadError);
+        Assert.Empty(entry.TypeOverrides);
+        Assert.Equal(ColumnType.String, qty.Type);
+        Assert.False(qty.IsOverridden);
+        Assert.Equal(ColumnType.String, qty.SelectedOption!.Type);
     }
 
     [Fact]

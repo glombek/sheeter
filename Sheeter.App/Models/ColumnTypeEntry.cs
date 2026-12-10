@@ -55,10 +55,11 @@ public partial class ColumnTypeEntry : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedOption))]
     private ColumnType _type;
 
-    /// <summary>The option for the chosen <see cref="Type"/>, which the picker shows as its value.</summary>
-    public ColumnTypeOption SelectedOption
+    /// <summary>The option for the chosen <see cref="Type"/>, which the picker shows as its value,
+    /// or null if <see cref="Type"/> isn't one of the defined types.</summary>
+    public ColumnTypeOption? SelectedOption
     {
-        get => Options.First(o => o.Type == Type);
+        get => Options.FirstOrDefault(o => o.Type == Type);
         set
         {
             if (value is not null)

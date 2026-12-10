@@ -49,12 +49,18 @@ public partial class DataSourceEntry : ObservableObject
 
     /// <summary>Replaces the overrides (e.g. from a saved project) and applies them to the loaded
     /// data. A saved type that matches what was inferred isn't kept as an override, so the column
-    /// goes on following its data.</summary>
+    /// goes on following its data, and nor is a type that isn't defined (e.g. a number from a
+    /// hand-edited project file), which leaves the column at its inferred type.</summary>
     public void SetTypeOverrides(IReadOnlyDictionary<string, ColumnType>? overrides)
     {
         _typeOverrides.Clear();
         foreach (var (name, type) in overrides ?? new Dictionary<string, ColumnType>())
         {
+            if (!Enum.IsDefined(type))
+            {
+                continue;
+            }
+
             var column = FindColumn(name);
             if (column is null || column.InferredType != type)
             {
