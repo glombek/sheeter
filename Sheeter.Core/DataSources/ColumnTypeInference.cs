@@ -34,4 +34,17 @@ public static class ColumnTypeInference
 
         return ColumnType.String;
     }
+
+    /// <summary>Whether the non-empty values are of more than one kind (text, number, date,
+    /// true/false) — e.g. a numeric column with a few "n/a" cells.</summary>
+    public static bool IsMixed(IEnumerable<object?> values) =>
+        values.Where(v => v is not null).Select(Kind).Distinct().Skip(1).Any();
+
+    private static ColumnType Kind(object? value) => value switch
+    {
+        bool => ColumnType.Boolean,
+        double or long or int => ColumnType.Number,
+        DateTime => ColumnType.Date,
+        _ => ColumnType.String,
+    };
 }

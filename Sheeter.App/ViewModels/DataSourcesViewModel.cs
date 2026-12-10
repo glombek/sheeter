@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Sheeter.App.Models;
 using Sheeter.Core.DataSources;
+using Sheeter.Core.Model;
 using Sheeter.Core.Projects;
 
 namespace Sheeter.App.ViewModels;
@@ -40,11 +41,13 @@ public partial class DataSourcesViewModel : ObservableObject
         foreach (var entry in e.OldItems?.OfType<DataSourceEntry>() ?? [])
         {
             entry.PropertyChanged -= OnSourceEntryPropertyChanged;
+            entry.ColumnTypesChanged -= OnSourceColumnTypesChanged;
         }
 
         foreach (var entry in e.NewItems?.OfType<DataSourceEntry>() ?? [])
         {
             entry.PropertyChanged += OnSourceEntryPropertyChanged;
+            entry.ColumnTypesChanged += OnSourceColumnTypesChanged;
         }
 
         RaiseSourceDataChanged();
@@ -57,6 +60,10 @@ public partial class DataSourcesViewModel : ObservableObject
             RaiseSourceDataChanged();
         }
     }
+
+    // A changed column type changes how the join and filter compare values, so it re-runs them
+    // just like a reload does.
+    private void OnSourceColumnTypesChanged(object? sender, EventArgs e) => RaiseSourceDataChanged();
 
     private void RaiseSourceDataChanged()
     {
@@ -179,13 +186,17 @@ public partial class DataSourcesViewModel : ObservableObject
         catch (Exception ex)
         {
             entry.LoadError = ex.Message;
-            entry.DataSource = null;
+            entry.DataSource = null; // also clears the entry's Columns, see DataSourceEntry.OnDataSourceChanged
             entry.PreviewTable = null;
         }
     }
 
-    /// <summary>Captures every loaded source as a re-openable reference (file/sheet + any column
-    /// type overrides) — the rows themselves are re-read from disk on load, never saved.</summary>
+    /// <summary>Captures every loaded source as a re-openable reference (file/sheet + the column
+    /// types the user overrode, if any) — the rows themselves are re-read from disk on load, never
+    /// saved. Inferred types aren't saved: they're inferred again on open, so a column whose data
+    /// has changed since follows its data rather than staying locked to what was inferred
+    /// before. An override for a column the current file doesn't have is still saved, so it
+    /// comes back if a later file has that column again.</summary>
     public IReadOnlyList<DataSourceDefinition> BuildDefinitions() =>
         Sources
             .Where(s => s.DataSource is not null)
@@ -194,7 +205,9 @@ public partial class DataSourcesViewModel : ObservableObject
                 Name = s.Name,
                 FilePath = s.FilePath,
                 SheetName = s.SelectedSheetName!,
-                ColumnTypeOverrides = s.DataSource!.Columns.ToDictionary(c => c.Name, c => c.Type),
+                ColumnTypeOverrides = s.TypeOverrides.Count > 0
+                    ? new Dictionary<string, ColumnType>(s.TypeOverrides, StringComparer.OrdinalIgnoreCase)
+                    : null,
             })
             .ToList();
 
@@ -230,6 +243,7 @@ public partial class DataSourcesViewModel : ObservableObject
         foreach (var entry in Sources)
         {
             entry.PropertyChanged -= OnSourceEntryPropertyChanged;
+            entry.ColumnTypesChanged -= OnSourceColumnTypesChanged;
         }
 
         Sources.Clear();
@@ -251,16 +265,11 @@ public partial class DataSourcesViewModel : ObservableObject
                 }
             }
 
-            if (definition.ColumnTypeOverrides is not null && entry.DataSource is not null)
-            {
-                foreach (var column in entry.DataSource.Columns)
-                {
-                    if (definition.ColumnTypeOverrides.TryGetValue(column.Name, out var type))
-                    {
-                        column.Type = type;
-                    }
-                }
-            }
+            // Projects hold only the user's overrides, but ones saved before that held every
+            // column's type. Either way, only saved types that differ from what's inferred now are
+            // kept as overrides (and survive a later reload or "Replace…"), so an older project
+            // opens as it always did.
+            entry.SetTypeOverrides(definition.ColumnTypeOverrides);
 
             Sources.Add(entry);
         }

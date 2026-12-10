@@ -5,6 +5,49 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="1000">
+    <UserControl.Resources>
+        <!-- A preview column's header: the column name, and a picker for its type (a ColumnTypeEntry,
+             set as the header by PreviewGrid_AutoGeneratingColumn). -->
+        <DataTemplate x:Key="ColumnTypeHeaderTemplate">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Name}" />
+                    <!-- Shown whatever type is picked, so a mixed column stays flagged after it's overridden. -->
+                    <TextBlock Text="&#x26A0;" Margin="4,0,0,0" ToolTip="{Binding MixedValuesNote}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasMixedValues}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+                <ComboBox ItemsSource="{Binding Options}" DisplayMemberPath="DisplayText"
+                          SelectedItem="{Binding SelectedOption, UpdateSourceTrigger=PropertyChanged}"
+                          ToolTip="{Binding MixedValuesNote}" Margin="0,2,0,0" MinWidth="90">
+                    <ComboBox.Style>
+                        <Style TargetType="ComboBox">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsOverridden}" Value="True">
+                                    <Setter Property="FontWeight" Value="Bold" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ComboBox.Style>
+                    <!-- Only the picked value is bold when overridden, not the dropdown's items. -->
+                    <ComboBox.ItemContainerStyle>
+                        <Style TargetType="ComboBoxItem">
+                            <Setter Property="FontWeight" Value="Normal" />
+                        </Style>
+                    </ComboBox.ItemContainerStyle>
+                </ComboBox>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -64,6 +107,8 @@
         <GroupBox Grid.Row="2" Header="Preview" Margin="0,8,0,0">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedSource.LoadError}" Foreground="Red" Margin="4" />
+                <TextBlock DockPanel.Dock="Top" Foreground="#666666" TextWrapping="Wrap" Margin="4"
+                           Text="Each column's type is worked out from its data and shown under its name. Change one if it's wrong, e.g. so a greater-than filter compares numbers. ⚠ marks columns with mixed values." />
                 <DataGrid ItemsSource="{Binding SelectedSource.PreviewTable}" AutoGenerateColumns="True"
                           IsReadOnly="True" AutoGeneratingColumn="PreviewGrid_AutoGeneratingColumn" />
             </DockPanel>
