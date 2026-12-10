@@ -29,7 +29,8 @@ public partial class DataSourceEntry : ObservableObject
 
     public ObservableCollection<string> AvailableSheets { get; } = [];
 
-    /// <summary>The loaded columns with their inferred and chosen types, for the "Column types" list.</summary>
+    /// <summary>The loaded columns with their inferred and chosen types, for the type pickers in
+    /// the preview's column headers.</summary>
     public ObservableCollection<ColumnTypeEntry> Columns { get; } = [];
 
     /// <summary>Types the user chose that differ from what was inferred, by column name. Kept
@@ -38,6 +39,10 @@ public partial class DataSourceEntry : ObservableObject
     private readonly Dictionary<string, ColumnType> _typeOverrides = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyDictionary<string, ColumnType> TypeOverrides => _typeOverrides;
+
+    /// <summary>The type picker for the named loaded column, if there is one.</summary>
+    public ColumnTypeEntry? FindColumn(string name) =>
+        Columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Raised when the user changes a column's type, so the join and filter re-run with it.</summary>
     public event EventHandler? ColumnTypesChanged;
@@ -50,7 +55,7 @@ public partial class DataSourceEntry : ObservableObject
         _typeOverrides.Clear();
         foreach (var (name, type) in overrides ?? new Dictionary<string, ColumnType>())
         {
-            var column = Columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+            var column = FindColumn(name);
             if (column is null || column.InferredType != type)
             {
                 _typeOverrides[name] = type;
@@ -58,7 +63,17 @@ public partial class DataSourceEntry : ObservableObject
         }
 
         ApplyTypeOverrides(DataSource);
+
+        // The preview's column headers hold the type pickers for the columns as they were, so
+        // rebuild the preview to give it the new ones.
+        PreviewTable = DataSource is null ? null : BuildPreviewTable(DataSource);
     }
+
+    private static DataTable BuildPreviewTable(DataSource source) =>
+        DataTableConverter.Build(
+            source.Columns,
+            source.Rows.Count,
+            (i, field) => source.Rows[i].TryGetValue(field, out var value) ? value : null);
 
     /// <summary>Sets each loaded column's type from the overrides (or back to its inferred type)
     /// and rebuilds <see cref="Columns"/>.</summary>
@@ -112,7 +127,7 @@ public partial class DataSourceEntry : ObservableObject
     }
 
     // Whenever there's no loaded data (a failed load or "Replace…", or no sheet to load), the
-    // "Column types" list empties with it, rather than showing the previous file's columns with
+    // type pickers go with it, rather than showing the previous file's columns with
     // pickers that no longer affect anything. The overrides themselves are kept for the next load.
     partial void OnDataSourceChanged(DataSource? value)
     {
@@ -150,13 +165,11 @@ public partial class DataSourceEntry : ObservableObject
             }
 
             // Applied before DataSource is set: setting it re-runs the join and filter, which must
-            // see the chosen types.
+            // see the chosen types. And before PreviewTable is set, as the preview's column
+            // headers pick up their type pickers from Columns.
             ApplyTypeOverrides(loaded);
             DataSource = loaded;
-            PreviewTable = DataTableConverter.Build(
-                loaded.Columns,
-                loaded.Rows.Count,
-                (i, field) => loaded.Rows[i].TryGetValue(field, out var value) ? value : null);
+            PreviewTable = BuildPreviewTable(loaded);
             LoadError = null;
         }
         catch (Exception ex)

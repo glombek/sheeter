@@ -3,8 +3,8 @@ using Sheeter.Core.Model;
 
 namespace Sheeter.App.Models;
 
-/// <summary>One column on the Data Sources tab's "Column types" list: its inferred type, and the
-/// type the user wants it treated as.</summary>
+/// <summary>One column's type picker in the Data Sources preview's header: its inferred type, and
+/// the type the user wants it treated as.</summary>
 public partial class ColumnTypeEntry : ObservableObject
 {
     private readonly Action<ColumnTypeEntry> _onTypeChanged;
@@ -16,12 +16,27 @@ public partial class ColumnTypeEntry : ObservableObject
         _type = type;
         HasMixedValues = hasMixedValues;
         _onTypeChanged = onTypeChanged;
+        Options = Enum.GetValues<ColumnType>()
+            .Select(t => new ColumnTypeOption(t, LabelFor(t, inferredType, hasMixedValues), t == inferredType))
+            .ToList();
     }
 
-    private static readonly IReadOnlyList<ColumnType> Types = Enum.GetValues<ColumnType>();
+    /// <summary>Warning sign shown on the inferred type of a column with mixed values.</summary>
+    public const string WarningSign = "\u26A0";
 
-    /// <summary>The type picker's choices (an instance property, so a plain binding path finds it).</summary>
-    public IReadOnlyList<ColumnType> AllTypes => Types;
+    /// <summary>The type picker's choices, in <see cref="ColumnType"/> order, e.g. "Number",
+    /// "String (inferred)", or "⚠ String (inferred)" when the column has mixed values.</summary>
+    public IReadOnlyList<ColumnTypeOption> Options { get; }
+
+    private static string LabelFor(ColumnType type, ColumnType inferredType, bool hasMixedValues)
+    {
+        if (type != inferredType)
+        {
+            return type.ToString();
+        }
+
+        return hasMixedValues ? $"{WarningSign} {type} (inferred)" : $"{type} (inferred)";
+    }
 
     public string Name { get; }
 
@@ -37,7 +52,21 @@ public partial class ColumnTypeEntry : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOverridden))]
+    [NotifyPropertyChangedFor(nameof(SelectedOption))]
     private ColumnType _type;
+
+    /// <summary>The option for the chosen <see cref="Type"/>, which the picker shows as its value.</summary>
+    public ColumnTypeOption SelectedOption
+    {
+        get => Options.First(o => o.Type == Type);
+        set
+        {
+            if (value is not null)
+            {
+                Type = value.Type;
+            }
+        }
+    }
 
     public bool IsOverridden => Type != InferredType;
 

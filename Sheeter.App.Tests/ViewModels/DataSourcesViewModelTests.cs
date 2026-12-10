@@ -252,6 +252,90 @@ public class DataSourcesViewModelTests
     }
 
     [Fact]
+    public void TypeOptions_LabelTheInferredType_AndWarnOnItWhenTheColumnHasMixedValues()
+    {
+        using var workbook = QuantitiesWorkbook();
+        var viewModel = new DataSourcesViewModel();
+        viewModel.AddDataSource(workbook.Path);
+        var columns = viewModel.Sources[0].Columns;
+
+        var qty = columns.Single(c => c.Name == "Qty");
+        Assert.Equal(
+            ["\u26A0 String (inferred)", "Number", "Date", "Boolean"],
+            qty.Options.Select(o => o.DisplayText));
+        Assert.Equal([ColumnType.String], qty.Options.Where(o => o.IsInferred).Select(o => o.Type));
+        Assert.Equal("\u26A0 String (inferred)", qty.SelectedOption.DisplayText);
+
+        var item = columns.Single(c => c.Name == "Item");
+        Assert.Equal(
+            ["String (inferred)", "Number", "Date", "Boolean"],
+            item.Options.Select(o => o.DisplayText));
+        Assert.Null(item.MixedValuesNote);
+    }
+
+    [Fact]
+    public void TypeOptions_LabelANonTextInferredType()
+    {
+        using var workbook = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Qty";
+            sheet.Cell(2, 1).Value = 9;
+            sheet.Cell(3, 1).Value = 10;
+        });
+        var viewModel = new DataSourcesViewModel();
+        viewModel.AddDataSource(workbook.Path);
+
+        var qty = viewModel.Sources[0].Columns.Single(c => c.Name == "Qty");
+        Assert.Equal(
+            ["String", "Number (inferred)", "Date", "Boolean"],
+            qty.Options.Select(o => o.DisplayText));
+        Assert.Equal("Number (inferred)", qty.SelectedOption.DisplayText);
+    }
+
+    [Fact]
+    public void PickingAnOption_SetsTheTypeAndTheOverride()
+    {
+        using var workbook = QuantitiesWorkbook();
+        var viewModel = new DataSourcesViewModel();
+        viewModel.AddDataSource(workbook.Path);
+        var entry = viewModel.Sources[0];
+        var qty = entry.Columns.Single(c => c.Name == "Qty");
+        var changed = new List<string?>();
+        qty.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        qty.SelectedOption = qty.Options.Single(o => o.Type == ColumnType.Number);
+
+        Assert.Equal(ColumnType.Number, qty.Type);
+        Assert.Equal("Number", qty.SelectedOption.DisplayText);
+        Assert.True(qty.IsOverridden);
+        Assert.Contains(nameof(ColumnTypeEntry.SelectedOption), changed);
+        Assert.Equal(ColumnType.Number, entry.TypeOverrides["Qty"]);
+        Assert.Equal(ColumnType.Number, entry.DataSource!.Columns.Single(c => c.Name == "Qty").Type);
+
+        qty.SelectedOption = qty.Options.Single(o => o.IsInferred);
+
+        Assert.Equal(ColumnType.String, qty.Type);
+        Assert.Empty(entry.TypeOverrides);
+    }
+
+    [Fact]
+    public void SetTypeOverrides_RebuildsThePreview_AfterApplyingTheOverrides()
+    {
+        using var workbook = QuantitiesWorkbook();
+        var viewModel = new DataSourcesViewModel();
+        viewModel.AddDataSource(workbook.Path);
+        var entry = viewModel.Sources[0];
+        var previewBefore = entry.PreviewTable;
+
+        entry.SetTypeOverrides(new Dictionary<string, ColumnType> { ["Qty"] = ColumnType.Number });
+
+        // The preview's headers hold the type pickers, so it's rebuilt to pick up the new ones.
+        Assert.NotNull(entry.PreviewTable);
+        Assert.NotSame(previewBefore, entry.PreviewTable);
+        Assert.Equal(ColumnType.Number, entry.FindColumn("qty")!.Type);
+    }
+
+    [Fact]
     public void OverridingAColumnType_ReRunsTheFilterWithNumericComparison()
     {
         using var workbook = QuantitiesWorkbook();
