@@ -47,7 +47,7 @@ public static class JoinEngine
         {
             throw new JoinException(
                 $"Right side has {duplicateGroupCount} duplicate join key group(s) for field '{node.RightKeyField}', " +
-                "and DuplicateKeyMode is Error.");
+                "and duplicates are set to 'Stop with an error'. Choose 'One row per match' or 'First match only' to allow them.");
         }
 
         var mergedColumns = leftColumns.Concat(rightColumns).ToList();

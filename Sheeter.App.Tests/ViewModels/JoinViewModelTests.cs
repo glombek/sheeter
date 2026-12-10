@@ -446,4 +446,130 @@ public class JoinViewModelTests
         Assert.NotNull(join.Result);
         Assert.Equal(1, join.Stats!.MatchedRowCount);
     }
+
+    /// <summary>Alice (Id 1) has two orders on the right; Bob (Id 2) has one.</summary>
+    private static (DataSourcesViewModel dataSources, JoinViewModel join, WorkbookFile customers, WorkbookFile orders)
+        CreateWithDuplicateRightKey()
+    {
+        var customers = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "Id";
+            sheet.Cell(1, 2).Value = "Name";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = "Alice";
+            sheet.Cell(3, 1).Value = 2;
+            sheet.Cell(3, 2).Value = "Bob";
+        });
+        var orders = new WorkbookFile(sheet =>
+        {
+            sheet.Cell(1, 1).Value = "CustomerId";
+            sheet.Cell(1, 2).Value = "Item";
+            sheet.Cell(2, 1).Value = 1;
+            sheet.Cell(2, 2).Value = "Widget";
+            sheet.Cell(3, 1).Value = 1;
+            sheet.Cell(3, 2).Value = "Gadget";
+            sheet.Cell(4, 1).Value = 2;
+            sheet.Cell(4, 2).Value = "Gizmo";
+        });
+
+        var dataSources = new DataSourcesViewModel();
+        dataSources.AddDataSource(customers.Path);
+        dataSources.Sources[0].Name = "customers";
+        dataSources.AddDataSource(orders.Path);
+        dataSources.Sources[1].Name = "orders";
+
+        var join = new JoinViewModel(dataSources)
+        {
+            LeftSource = dataSources.Sources[0],
+            RightSource = dataSources.Sources[1],
+            LeftKeyField = "Id",
+            RightKeyField = "CustomerId",
+        };
+        return (dataSources, join, customers, orders);
+    }
+
+    [Fact]
+    public void DuplicateKeyMode_RowMultiplication_RepeatsTheLeftRowPerMatchAndCountsTheDuplicate()
+    {
+        var (_, join, customers, orders) = CreateWithDuplicateRightKey();
+        using (customers)
+        using (orders)
+        {
+            join.DuplicateKeyMode = DuplicateKeyMode.RowMultiplication;
+            join.PreviewJoinCommand.Execute(null);
+
+            Assert.Null(join.Error);
+            Assert.Equal(3, join.Result!.Rows.Count);
+            Assert.Equal(1, join.Stats!.DuplicateRightKeyGroupCount);
+        }
+    }
+
+    [Fact]
+    public void DuplicateKeyMode_FirstMatch_UsesOnlyTheFirstRightRow()
+    {
+        var (_, join, customers, orders) = CreateWithDuplicateRightKey();
+        using (customers)
+        using (orders)
+        {
+            join.DuplicateKeyMode = DuplicateKeyMode.FirstMatch;
+            join.PreviewJoinCommand.Execute(null);
+
+            Assert.Null(join.Error);
+            Assert.Equal(2, join.Result!.Rows.Count);
+            Assert.Equal("Widget", join.Result.Rows.Single(r => Equals(r["customers.Name"], "Alice"))["orders.Item"]);
+            Assert.Equal(1, join.Stats!.DuplicateRightKeyGroupCount);
+        }
+    }
+
+    [Fact]
+    public void DuplicateKeyMode_Error_StopsTheJoinWithAMessage()
+    {
+        var (_, join, customers, orders) = CreateWithDuplicateRightKey();
+        using (customers)
+        using (orders)
+        {
+            join.DuplicateKeyMode = DuplicateKeyMode.Error;
+            join.PreviewJoinCommand.Execute(null);
+
+            Assert.Contains("duplicate", join.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Null(join.Stats);
+        }
+    }
+
+    [Theory]
+    [InlineData(DuplicateKeyMode.RowMultiplication)]
+    [InlineData(DuplicateKeyMode.FirstMatch)]
+    [InlineData(DuplicateKeyMode.Error)]
+    public void DuplicateKeyMode_RoundTripsThroughBuildDefinitionAndLoadFrom(DuplicateKeyMode mode)
+    {
+        var (dataSources, join, customers, orders) = CreateWithDuplicateRightKey();
+        using (customers)
+        using (orders)
+        {
+            join.DuplicateKeyMode = mode;
+            var definition = join.BuildDefinition();
+
+            var reopened = new JoinViewModel(dataSources);
+            reopened.LoadFrom(definition);
+
+            Assert.Equal(mode, reopened.DuplicateKeyMode);
+        }
+    }
+
+    [Fact]
+    public void EveryDuplicateKeyMode_HasALabelAndHelpText()
+    {
+        var (_, join, customers, orders) = CreateWithDuplicateRightKey();
+        using (customers)
+        using (orders)
+        {
+            Assert.Equal(Enum.GetValues<DuplicateKeyMode>().OrderBy(m => m), join.DuplicateKeyModeOptions.Select(o => o.Mode).OrderBy(m => m));
+
+            foreach (var mode in Enum.GetValues<DuplicateKeyMode>())
+            {
+                join.DuplicateKeyMode = mode;
+                Assert.False(string.IsNullOrWhiteSpace(join.DuplicateKeyModeHelp));
+            }
+        }
+    }
 }

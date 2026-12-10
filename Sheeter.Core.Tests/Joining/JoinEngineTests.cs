@@ -144,7 +144,13 @@ public class JoinEngineTests
             DuplicateKeyMode = DuplicateKeyMode.Error,
         };
 
-        Assert.Throws<JoinException>(() => JoinEngine.Execute(node));
+        var ex = Assert.Throws<JoinException>(() => JoinEngine.Execute(node));
+        // Worded in the Join tab's own terms, not the enum's.
+        Assert.Contains("1 duplicate join key group(s)", ex.Message);
+        Assert.Contains("'Stop with an error'", ex.Message);
+        Assert.Contains("'One row per match'", ex.Message);
+        Assert.Contains("'First match only'", ex.Message);
+        Assert.DoesNotContain("DuplicateKeyMode", ex.Message);
     }
 
     [Fact]
